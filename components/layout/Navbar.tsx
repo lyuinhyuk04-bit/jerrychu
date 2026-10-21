@@ -16,7 +16,8 @@ import {
   Youtube,
   FileSpreadsheet,
   Tv,
-  Coffee
+  Coffee,
+  Mail
 } from 'lucide-react';
 import { FIXED_QUICK_LINKS } from '@/lib/mockData';
 import { useAppState } from '@/lib/store';
@@ -31,6 +32,7 @@ export const Navbar: React.FC = () => {
     { name: 'SOOP 공지 작성', href: '/notice', icon: Bell },
     { name: '팬아트 갤러리', href: '/fanart', icon: ImageIcon },
     { name: '이벤트 & 시참', href: '/events', icon: Gift },
+    { name: '사연 보내기', href: '/sayeon', icon: Mail },
   ];
 
   return (
@@ -212,6 +214,13 @@ export const Navbar: React.FC = () => {
                         어드민 권한 활성
                       </p>
                     </div>
+                    <Link
+                      href="/admin/sayeon"
+                      className="ml-1 p-1 hover:bg-purple-100 rounded-lg text-purple-600 transition-colors"
+                      title="사연 관리"
+                    >
+                      <Mail className="w-3.5 h-3.5" />
+                    </Link>
                     <button
                       onClick={logout}
                       className="ml-1 p-1 hover:bg-amber-200 dark:hover:bg-slate-700 rounded-lg text-slate-600 dark:text-slate-300 transition-colors"

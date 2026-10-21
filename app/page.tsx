@@ -18,12 +18,16 @@ import {
   FileSpreadsheet,
   ExternalLink,
   Shield,
-  ChevronRight
+  ChevronRight,
+  Mail
 } from 'lucide-react';
 import { useAppState } from '@/lib/store';
 import { FIXED_QUICK_LINKS } from '@/lib/mockData';
 import { format, parseISO } from 'date-fns';
 import { ko } from 'date-fns/locale';
+
+// 배너 만료일 설정 (이 날짜 이후에는 배너가 숨겨집니다)
+const BANNER_EXPIRY_DATE = new Date('2026-10-20T23:59:59+09:00');
 
 export default function HomePage() {
   const { schedules, notices, fanarts, events, isAdmin, isLoaded } = useAppState();
@@ -68,7 +72,8 @@ export default function HomePage() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-12">
 
-      {/* 🎉 4주년 오리지널 공개 특별 배너 */}
+      {/* 🎉 4주년 오리지널 공개 특별 배너 — 만료일 이후 자동 숨김 */}
+      {new Date() <= BANNER_EXPIRY_DATE && (
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-blue-400 via-sky-300 to-blue-500 shadow-2xl">
         <div className="flex flex-col md:flex-row items-center gap-0">
           {/* 포스터 이미지 */}
@@ -108,10 +113,28 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+      )}
 
       {/* HERO BANNER */}
       <section className="relative overflow-hidden rounded-3xl bg-cover bg-center bg-[url('/jerrychu-bg.jpg')] p-8 md:p-12 shadow-2xl">
       <div className="absolute inset-0 bg-black/30 pointer-events-none"></div>
+
+        {/* ✨ New 제리츄 — 반투명 분위기 장식 이미지 */}
+        <div className="absolute right-0 top-0 h-full w-1/2 md:w-2/5 pointer-events-none select-none overflow-hidden">
+          <img
+            src="/jerrychu-new-avatar.png"
+            alt="New 제리츄"
+            className="absolute right-0 bottom-0 h-full w-auto object-contain object-right-bottom opacity-20 md:opacity-25 scale-110"
+            style={{ filter: 'drop-shadow(0 0 30px rgba(147,197,253,0.5))' }}
+          />
+          {/* New 제리츄 뱃지 */}
+          <div className="absolute top-4 right-4 flex flex-col items-end gap-1">
+            <span className="bg-white/10 backdrop-blur-md text-white text-xs font-black px-3 py-1.5 rounded-full border border-white/20 shadow-lg">
+              ✨ New 제리츄
+            </span>
+          </div>
+        </div>
+
         {/* Decorative elements */}
         <div className="absolute -top-8 -right-8 w-40 h-40 rounded-full bg-white/10 backdrop-blur-sm"></div>
         <div className="absolute -bottom-10 -left-6 w-32 h-32 rounded-full bg-orange-600/20"></div>
@@ -224,233 +247,69 @@ export default function HomePage() {
           <span className="text-xl">🔗</span>
           <h2 className="text-xl font-extrabold text-slate-900">공식 채널 빠른 링크</h2>
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {[
-            { icon: <Tv className="w-7 h-7 text-emerald-600" />, label: 'SOOP 방송국', sub: 'rariruro', url: FIXED_QUICK_LINKS.soopStation, bg: 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100', emoji: '📺' },
-            { icon: <Coffee className="w-7 h-7 text-green-600" />, label: '네이버 카페', sub: 'jerrychu', url: FIXED_QUICK_LINKS.naverCafe, bg: 'bg-green-50 border-green-200 hover:bg-green-100', emoji: '☕' },
-            { icon: <Youtube className="w-7 h-7 text-red-600" />, label: '유튜브 채널', sub: '@jerryChu2', url: FIXED_QUICK_LINKS.youtube, bg: 'bg-red-50 border-red-200 hover:bg-red-100', emoji: '▶️' },
-            { icon: <FileSpreadsheet className="w-7 h-7 text-blue-600" />, label: '구글 시트', sub: '통합 일정 시트', url: FIXED_QUICK_LINKS.googleSheet, bg: 'bg-blue-50 border-blue-200 hover:bg-blue-100', emoji: '📊' },
-          ].map((link) => (
-            <a
-              key={link.label}
-              href={link.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`flex flex-col items-center text-center p-6 rounded-3xl border-2 transition-all shadow-sm hover:shadow-lg hover:-translate-y-1 group ${link.bg}`}
-            >
-              <div className="mb-3 group-hover:scale-110 transition-transform">{link.icon}</div>
-              <div className="font-extrabold text-slate-900 text-sm">{link.label}</div>
-              <div className="text-xs text-slate-500 font-medium mt-0.5">{link.sub}</div>
-              <ExternalLink className="w-3 h-3 text-slate-400 mt-2" />
-            </a>
-          ))}
-        </div>
-      </section>
-
-      {/* TODAY'S BROADCAST + UPCOMING SCHEDULE */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {/* Today's Schedule */}
-        <section className="bg-white rounded-3xl p-6 shadow-xl border border-amber-200/70">
-          <div className="flex items-center justify-between mb-5">
-            <div className="flex items-center gap-2">
-              <span className="text-xl">⚡</span>
-              <div>
-                <h2 className="text-lg font-extrabold text-slate-900">오늘의 방송 일정</h2>
-                <p className="text-xs text-slate-400 font-medium">2026년 9월 9일 (화요일)</p>
-              </div>
-            </div>
-            <Link href="/schedule" className="text-xs font-bold text-amber-600 hover:underline flex items-center gap-0.5">
-              전체보기 <ChevronRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-
-          {todaySchedules.length === 0 ? (
-            <div className="text-center py-8 text-slate-400 text-sm">
-              <p>😴 오늘은 등록된 방송 일정이 없습니다.</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {todaySchedules.map((sched) => (
-                <div key={sched.id} className={`p-4 rounded-2xl border ${sched.status === 'live' ? 'border-red-400 bg-red-50 ring-2 ring-red-400 animate-pulse' : 'border-slate-200 bg-slate-50'}`}>
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className={`px-2 py-0.5 text-[10px] font-extrabold rounded-md border ${categoryColor(sched.category)}`}>
-                      {sched.category}
-                    </span>
-                    {sched.status === 'live' && (
-                      <span className="bg-red-600 text-white text-[10px] px-2 py-0.5 rounded-full font-extrabold flex items-center gap-1">
-                        <Radio className="w-3 h-3" /> LIVE
-                      </span>
-                    )}
-                  </div>
-                  <h3 className="font-bold text-slate-900 text-sm">{sched.title}</h3>
-                  <div className="flex items-center gap-1 text-xs text-slate-500 mt-1 font-medium">
-                    <Clock className="w-3 h-3 text-amber-500" />
-                    {format(parseISO(sched.startTime), 'HH:mm')}
-                    {sched.endTime && ` ~ ${format(parseISO(sched.endTime), 'HH:mm')}`}
-                  </div>
-                  {sched.description && (
-                    <p className="text-xs text-slate-600 mt-1.5 line-clamp-2">{sched.description}</p>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* Upcoming Schedule */}
-        <section className="bg-white rounded-3xl p-6 shadow-xl border border-slate-200">
-          <div className="flex items-center justify-between mb-5">
-            <div className="flex items-center gap-2">
-              <span className="text-xl">📅</span>
-              <div>
-                <h2 className="text-lg font-extrabold text-slate-900">예정 방송 일정</h2>
-                <p className="text-xs text-slate-400 font-medium">다가오는 방송 순서</p>
-              </div>
-            </div>
-            <Link href="/schedule" className="text-xs font-bold text-amber-600 hover:underline flex items-center gap-0.5">
-              전체보기 <ChevronRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-          <div className="space-y-3">
-            {upcomingSchedules.map((sched, idx) => (
-              <div key={sched.id} className="flex items-center gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-100 hover:bg-amber-50 transition-colors">
-                <div className="flex-shrink-0 w-8 h-8 rounded-xl bg-amber-100 flex items-center justify-center text-sm font-extrabold text-amber-700">
-                  {idx + 1}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-bold text-sm text-slate-900 truncate">{sched.title}</p>
-                  <div className="flex items-center gap-2 mt-0.5">
-                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border ${categoryColor(sched.category)}`}>
-                      {sched.category}
-                    </span>
-                    <span className="text-[11px] text-slate-500 font-medium flex items-center gap-0.5">
-                      <Calendar className="w-3 h-3" />
-                      {format(parseISO(sched.startTime), 'M/d(EEE) HH:mm', { locale: ko })}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
-
-      {/* PINNED NOTICES */}
-      {pinnedNotices.length > 0 && (
-        <section>
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <span className="text-xl">📢</span>
-              <h2 className="text-xl font-extrabold text-slate-900">고정 공지사항</h2>
-            </div>
-            <Link href="/notice" className="text-xs font-bold text-amber-600 hover:underline flex items-center gap-0.5">
-              전체 공지보기 <ChevronRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-          <div className="space-y-3">
-            {pinnedNotices.map((notice) => (
-              <div key={notice.id} className="bg-white rounded-3xl p-5 shadow-md border-l-4 border-amber-500 border border-slate-100 flex items-start gap-4">
-                <div className="flex-shrink-0 w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center">
-                  <Bell className="w-5 h-5 text-amber-600" />
-                </div>
-                <div className="flex-1">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="bg-amber-500 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full">📌 고정</span>
-                    <h3 className="font-extrabold text-slate-900 text-sm">{notice.title}</h3>
-                  </div>
-                  <p className="text-xs text-slate-600 line-clamp-2">{notice.content}</p>
-                  <p className="text-[11px] text-slate-400 mt-1 font-medium">
-                    {format(parseISO(notice.createdAt), 'yyyy.MM.dd', { locale: ko })} | 작성: {notice.author}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* ACTIVE EVENTS PREVIEW */}
-      {activeEvents.length > 0 && (
-        <section>
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <span className="text-xl">🎁</span>
-              <h2 className="text-xl font-extrabold text-slate-900">진행 중인 이벤트 & 시참</h2>
-            </div>
-            <Link href="/events" className="text-xs font-bold text-amber-600 hover:underline flex items-center gap-0.5">
-              모두 보기 <ChevronRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {activeEvents.map((evt) => (
-              <Link
-                key={evt.id}
-                href="/events"
-                className="bg-white rounded-3xl overflow-hidden shadow-md hover:shadow-xl border border-slate-100 transition-all group hover:-translate-y-1"
-              >
-                <div className="h-36 overflow-hidden bg-slate-800 relative">
-                  <img
-                    src={evt.bannerUrl}
-                    alt={evt.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 opacity-90"
-                  />
-                  <div className="absolute top-2 left-2">
-                    <span className="bg-emerald-500 text-white text-[10px] font-extrabold px-2.5 py-1 rounded-full flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping"></span>
-                      🔥 진행 중
-                    </span>
-                  </div>
-                </div>
-                <div className="p-4">
-                  <h3 className="font-extrabold text-sm text-slate-900 group-hover:text-amber-500 transition-colors line-clamp-2">{evt.title}</h3>
-                  <p className="text-[11px] text-slate-500 mt-1.5 font-medium">{evt.startDate} ~ {evt.endDate}</p>
-                </div>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* FAN ART PREVIEW */}
-      <section>
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <span className="text-xl">🎨</span>
-            <h2 className="text-xl font-extrabold text-slate-900">팬아트 갤러리 최신작</h2>
-          </div>
-          <div className="flex items-center gap-3">
-            <a
-              href={FIXED_QUICK_LINKS.soopFanartBoard}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-xs font-bold text-emerald-600 hover:underline flex items-center gap-0.5"
-            >
-              SOOP 원본 게시판 <ExternalLink className="w-3 h-3" />
-            </a>
-            <Link href="/fanart" className="text-xs font-bold text-amber-600 hover:underline flex items-center gap-0.5">
-              갤러리 전체보기 <ChevronRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-        </div>
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          {fanarts.slice(0, 5).map((art) => (
-            <Link key={art.id} href="/fanart" className="relative aspect-square rounded-2xl overflow-hidden bg-slate-200 shadow-md group hover:shadow-xl transition-all hover:-translate-y-0.5">
-              <img
-                src={art.imageUrl}
-                alt={art.title}
-                className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-900/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-end p-3">
-                <p className="text-white text-[11px] font-bold truncate w-full text-center">{art.title}</p>
-                <div className="flex items-center gap-1 mt-1">
-                  <Heart className="w-3 h-3 text-red-400 fill-red-400" />
-                  <span className="text-white text-[10px]">{art.likes}</span>
-                </div>
-              </div>
-            </Link>
+          {[
+            { icon: <Tv className="w-7 h-7 text-emerald-600" />, label: 'SOOP 방송국', sub: 'rariruro', url: FIXED_QUICK_LINKS.soopStation, bg: 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100', isExternal: true },
+            { icon: <Coffee className="w-7 h-7 text-green-600" />, label: '네이버 카페', sub: 'jerrychu', url: FIXED_QUICK_LINKS.naverCafe, bg: 'bg-green-50 border-green-200 hover:bg-green-100', isExternal: true },
+            { icon: <Youtube className="w-7 h-7 text-red-600" />, label: '유튜브 채널', sub: '@jerryChu2', url: FIXED_QUICK_LINKS.youtube, bg: 'bg-red-50 border-red-200 hover:bg-red-100', isExternal: true },
+            { icon: <FileSpreadsheet className="w-7 h-7 text-blue-600" />, label: '구글 시트', sub: '통합 일정 시트', url: FIXED_QUICK_LINKS.googleSheet, bg: 'bg-blue-50 border-blue-200 hover:bg-blue-100', isExternal: true },
+            { icon: <Mail className="w-7 h-7 text-purple-600" />, label: '사연 보내기', sub: '제리츄에게 편지', url: '/sayeon', bg: 'bg-purple-50 border-purple-200 hover:bg-purple-100', isExternal: false },
+          ].map((link) => (
+            link.isExternal ? (
+              <a
+                key={link.label}
+                href={link.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`flex flex-col items-center text-center p-6 rounded-3xl border-2 transition-all shadow-sm hover:shadow-lg hover:-translate-y-1 group ${link.bg}`}
+              >
+                <div className="mb-3 group-hover:scale-110 transition-transform">{link.icon}</div>
+                <div className="font-extrabold text-slate-900 text-sm">{link.label}</div>
+                <div className="text-xs text-slate-500 font-medium mt-0.5">{link.sub}</div>
+                <ExternalLink className="w-3 h-3 text-slate-400 mt-2" />
+              </a>
+            ) : (
+              <Link
+                key={link.label}
+                href={link.url}
+                className={`flex flex-col items-center text-center p-6 rounded-3xl border-2 transition-all shadow-sm hover:shadow-lg hover:-translate-y-1 group ${link.bg}`}
+              >
+                <div className="mb-3 group-hover:scale-110 transition-transform">{link.icon}</div>
+                <div className="font-extrabold text-slate-900 text-sm">{link.label}</div>
+                <div className="text-xs text-slate-500 font-medium mt-0.5">{link.sub}</div>
+                <ChevronRight className="w-3 h-3 text-slate-400 mt-2" />
+              </Link>
+            )
           ))}
         </div>
       </section>
+
+      {/* 사연 FEATURE STRIP */}
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-purple-900 via-indigo-900 to-slate-900 p-8 md:p-10 shadow-2xl">
+        {/* 배경 장식 */}
+        <div className="absolute inset-0 pointer-events-none">
+          <div className="absolute -top-10 -right-10 w-60 h-60 rounded-full bg-purple-500/10"></div>
+          <div className="absolute -bottom-8 -left-8 w-40 h-40 rounded-full bg-indigo-500/10"></div>
+        </div>
+        <div className="relative z-10 flex flex-col md:flex-row items-center gap-6">
+          <div className="text-6xl md:text-7xl shrink-0">💌</div>
+          <div className="flex-1 text-center md:text-left">
+            <h2 className="text-2xl md:text-3xl font-black text-white">제리츄에게 사연 보내기</h2>
+            <p className="text-purple-200 text-sm font-medium mt-2">
+              방송에서 읽어줬으면 하는 사연이나 하고 싶은 말을 보내주세요!<br />
+              랜덤으로 뽑거나, 제리츄가 직접 골라서 읽어드려요 🎙️
+            </p>
+          </div>
+          <Link
+            href="/sayeon"
+            className="shrink-0 inline-flex items-center gap-2 px-7 py-3.5 bg-purple-500 hover:bg-purple-400 text-white font-extrabold rounded-2xl shadow-xl transition-all hover:-translate-y-0.5"
+          >
+            <Mail className="w-4 h-4" />
+            사연 보내기
+          </Link>
+        </div>
+      </section>
+
 
       {/* CTA STRIP */}
       <section className="bg-slate-900 rounded-3xl p-8 text-center space-y-4 shadow-2xl">
