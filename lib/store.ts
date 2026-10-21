@@ -20,8 +20,8 @@ export function useAppState() {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
 
-  // Initialize from LocalStorage or Mock Data
-  useEffect(() => {
+  // 공통 데이터 로드 함수 (초기화 & 수동 새로고침 공용)
+  const loadAllData = () => {
     try {
       const user = getCurrentUser();
       setUserState(user);
@@ -32,25 +32,15 @@ export function useAppState() {
       const savedNotices = localStorage.getItem(STORAGE_KEYS.notices);
       setNotices(savedNotices ? JSON.parse(savedNotices) : INITIAL_NOTICES);
 
-            const savedFanarts = localStorage.getItem(STORAGE_KEYS.fanarts);
+      const savedFanarts = localStorage.getItem(STORAGE_KEYS.fanarts);
       if (savedFanarts) {
         setFanarts(JSON.parse(savedFanarts));
       } else {
-        // Attempt to load fanarts from the SOOP JSON file
         fetch('/soop-fanart.json')
-          .then(res => res.ok ? res.json() : [])
+          .then(res => (res.ok ? res.json() : []))
           .then((data) => setFanarts(data))
           .catch(() => setFanarts(INITIAL_FANARTS));
       }
-      if (savedFanarts) {
-      setFanarts(JSON.parse(savedFanarts));
-    } else {
-      // Attempt to load fanarts from the SOOP JSON file
-      fetch('/soop-fanart.json')
-        .then(res => (res.ok ? res.json() : []))
-        .then((data) => setFanarts(data))
-        .catch(() => setFanarts(INITIAL_FANARTS));
-    }
 
       const savedEvents = localStorage.getItem(STORAGE_KEYS.events);
       setEvents(savedEvents ? JSON.parse(savedEvents) : INITIAL_EVENTS);
@@ -60,10 +50,19 @@ export function useAppState() {
       setNotices(INITIAL_NOTICES);
       setFanarts(INITIAL_FANARTS);
       setEvents(INITIAL_EVENTS);
-    } finally {
-      setIsLoaded(true);
     }
+  };
+
+  // Initialize from LocalStorage or Mock Data
+  useEffect(() => {
+    loadAllData();
+    setIsLoaded(true);
   }, []);
+
+  // 수동 새로고침 — localStorage에서 최신 데이터를 다시 읽어옴
+  const refreshData = () => {
+    loadAllData();
+  };
 
   // Sync to LocalStorage helpers
   const login = (user: AdminUser) => {
@@ -214,5 +213,6 @@ export function useAppState() {
     updateEvent,
     deleteEvent,
     resetToDefault,
+    refreshData,
   };
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { 
@@ -17,14 +17,29 @@ import {
   FileSpreadsheet,
   Tv,
   Coffee,
-  Mail
+  Mail,
+  RefreshCw
 } from 'lucide-react';
 import { FIXED_QUICK_LINKS } from '@/lib/mockData';
 import { useAppState } from '@/lib/store';
 
 export const Navbar: React.FC = () => {
   const pathname = usePathname();
-  const { currentUser, isAdmin, logout, isLoaded } = useAppState();
+  const { currentUser, isAdmin, logout, isLoaded, refreshData } = useAppState();
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [refreshDone, setRefreshDone] = useState(false);
+
+  const handleRefresh = () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    setRefreshDone(false);
+    setTimeout(() => {
+      refreshData();
+      setIsRefreshing(false);
+      setRefreshDone(true);
+      setTimeout(() => setRefreshDone(false), 2000);
+    }, 600);
+  };
 
   const navItems = [
     { name: '홈', href: '/', icon: Calendar },
@@ -200,7 +215,26 @@ export const Navbar: React.FC = () => {
           </nav>
 
           {/* Admin Account Status */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+            {/* 🔄 새로고침 버튼 */}
+            <button
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+              title="데이터 새로고침"
+              className={`p-2 rounded-xl border-2 text-xs font-extrabold transition-all flex items-center gap-1.5 ${
+                refreshDone
+                  ? 'border-emerald-400 bg-emerald-50 text-emerald-600'
+                  : 'border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-300 text-slate-500 hover:text-blue-600'
+              }`}
+            >
+              <RefreshCw
+                className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`}
+              />
+              <span className="hidden sm:inline">
+                {isRefreshing ? '동기화 중...' : refreshDone ? '완료 ✓' : '새로고침'}
+              </span>
+            </button>
+
             {isLoaded && (
               <>
                 {isAdmin ? (
