@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JERRYCHU FAN PAGE ♡</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Gowun+Dodum&family=Noto+Sans+KR:wght@400;500;700;800&family=Quicksand:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- 배경 레이어 & 몽환적 파티클 장식 -->
+<div class="bg-backdrop" aria-hidden="true"></div>
+<div class="bg-image-layer" aria-hidden="true"></div>
+<div class="bg-overlay" aria-hidden="true"></div>
+<div class="ambient-particles" aria-hidden="true">
+    <span class="particle p1">✦</span>
+    <span class="particle p2">♡</span>
+    <span class="particle p3">✧</span>
+    <span class="particle p4">♡</span>
+    <span class="particle p5">✦</span>
+    <span class="particle p6">✧</span>
+</div>
+
+<!-- 상단 네비게이션 -->
+<header class="topbar">
+    <a class="brand" href="#" data-page="home">
+        <span class="brand-avatar" aria-hidden="true">
+            <img
+                src="assets/jerrychu-character.png"
+                alt=""
+                onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+            >
+            <span class="brand-avatar-fallback">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M5 10l2-6 4 3h2l4-3 2 6v4a7 7 0 0 1-14 0v-4z"/>
+                    <circle cx="9.5" cy="13" r="1" fill="currentColor"/>
+                    <circle cx="14.5" cy="13" r="1" fill="currentColor"/>
+                </svg>
+            </span>
+        </span>
+        <span class="brand-text">JERRYCHU FAN PAGE <span class="brand-heart">♡</span></span>
+    </a>
+
+    <div class="topbar-right">
+        <nav class="navigation" aria-label="주요 메뉴">
+            <a href="#" class="active" data-page="home">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 10.5L12 3l9 7.5"/>
+                    <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/>
+                </svg>
+                <span>홈</span>
+            </a>
+            <a href="#" data-page="schedule">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="17" rx="3"/>
+                    <path d="M8 2v4M16 2v4M3 10h18"/>
+                </svg>
+                <span>일정표</span>
+            </a>
+            <a href="#" data-page="apply">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 21s-7-4.5-9.2-9C1.1 8.5 3.4 4.5 7 4.5c2 0 3.7 1.1 5 2.7 1.3-1.6 3-2.7 5-2.7 3.6 0 5.9 4 4.2 7.5C19 16.5 12 21 12 21z"/>
+                </svg>
+                <span>신청란</span>
+            </a>
+            <a href="#" data-page="notice">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+                </svg>
+                <span>공지사항</span>
+            </a>
+            <a id="navSoopLink" href="https://www.sooplive.co.kr/" target="_blank" rel="noopener">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="2" y="6" width="15" height="12" rx="3"/>
+                    <path d="M17 10l5-3v10l-5-3z"/>
+                </svg>
+                <span>SOOP 바로가기</span>
+            </a>
+        </nav>
+
+        <button id="adminAuthButton" class="admin-pill" type="button" title="관리자 인증 및 동기화 상태">
+            <span id="adminAuthIcon" aria-hidden="true">🔒</span>
+            <span id="adminAuthLabel">관리자</span>
+        </button>
+    </div>
+</header>
+
+<main>
+    <!-- ==================== 홈 페이지 ==================== -->
+    <section id="homePage" class="page home-layout">
+        <!-- 왼쪽 영역 -->
+        <div class="left-column">
+            <div class="slogan-wrap">
+                <div class="slogan">
+                    언제나, 제리츄와 함께해요! <span class="slogan-heart">♡</span>
+                </div>
+                <svg class="slogan-underline" viewBox="0 0 340 24" fill="none" aria-hidden="true">
+                    <path d="M6 15C85 5 215 4 334 14" stroke="url(#sloganGrad)" stroke-width="4" stroke-linecap="round"/>
+                    <defs>
+                        <linearGradient id="sloganGrad" x1="0" y1="0" x2="340" y2="0" gradientUnits="userSpaceOnUse">
+                            <stop offset="0%" stop-color="#d6adff"/>
+                            <stop offset="55%" stop-color="#9ad8ff"/>
+                            <stop offset="100%" stop-color="#f2b8ff"/>
+                        </linearGradient>
+                    </defs>
+                </svg>
+            </div>
+
+            <!-- 공지사항 카드 -->
+            <section class="glass-card notice-card">
+                <div class="card-title">
+                    <h2>
+                        <span class="title-icon" aria-hidden="true">📢</span>
+                        공지사항
+                    </h2>
+                    <div class="card-actions">
+                        <button id="homeAddNoticeBtn" class="mini-pill-button admin-only" type="button" hidden>＋ 작성</button>
+                        <button class="text-button" type="button" data-page="notice">더보기 ›</button>
+                    </div>
+                </div>
+                <div id="homeNoticeList" class="notice-list"></div>
+            </section>
+
+            <!-- 실시간 방송 현황 카드 -->
+            <section id="liveStatusCard" class="glass-card live-card status-preparing">
+                <div class="card-title">
+                    <h2>
+                        <span id="livePulseDot" class="live-dot" aria-hidden="true"></span>
+                        실시간 방송 현황
+                    </h2>
+                    <div class="card-actions">
+                        <span id="liveStateBadge" class="status-badge">방송 준비 중</span>
+                        <button id="editLiveButton" class="mini-pill-button admin-only" type="button" hidden>상태 설정</button>
+                    </div>
+                </div>
+
+                <div class="live-content">
+                    <div class="live-info">
+                        <h3 id="liveStatus">방송 준비 중이에요!</h3>
+                        <p id="liveMessage">조금만 기다려주세요! ♡</p>
+                        <span id="liveSubInfo" class="live-sub-info"></span>
+                    </div>
+
+                    <div id="characterWrap" class="character-wrap">
+                        <div class="character-aura" aria-hidden="true"></div>
+                        <img
+                            id="characterImage"
+                            src="assets/jerrychu-character.png"
+                            alt="구름 베개 위에서 잠든 제리츄 SD 캐릭터"
+                            onerror="this.style.display='none'; document.getElementById('characterFallback').style.display='flex';"
+                        >
+                        <div id="characterFallback" class="character-fallback" hidden>
+                            <span class="fallback-cloud">☁</span>
+                            <span class="fallback-text">assets/jerrychu-character.png</span>
+                        </div>
+                        <span class="sleep-mark z1" aria-hidden="true">z</span>
+                        <span class="sleep-mark z2" aria-hidden="true">z</span>
+                        <span class="sleep-mark z3" aria-hidden="true">z</span>
+                        <span class="heart-mark h1" aria-hidden="true">♥</span>
+                        <span class="heart-mark h2" aria-hidden="true">♡</span>
+                        <span class="sparkle-mark s1" aria-hidden="true">✦</span>
+                        <span class="sparkle-mark s2" aria-hidden="true">✧</span>
+                    </div>
+
+                    <a id="livePreviewWrap" class="live-preview-wrap" href="https://www.sooplive.co.kr/" target="_blank" rel="noopener" hidden>
+                        <img
+                            id="livePreviewImage"
+                            src="assets/79121791738145771.png"
+                            alt="제리츄 실시간 방송 미리보기"
+                            onerror="if (!this.dataset.fallbackUsed) { this.dataset.fallbackUsed = '1'; this.src = 'assets/79121791738145771.png'; }"
+                        >
+                        <div class="live-preview-overlay">
+                            <div class="live-preview-top">
+                                <span class="live-preview-badge"><i class="live-preview-dot" aria-hidden="true"></i>LIVE</span>
+                                <span id="livePreviewViewerBadge" class="live-preview-viewer" hidden></span>
+                            </div>
+                            <span class="live-preview-play" aria-hidden="true">▶</span>
+                            <div id="livePreviewTitle" class="live-preview-caption">제리츄 방송 중!</div>
+                        </div>
+                    </a>
+                </div>
+
+                <a id="soopStationButton" class="soop-button" href="https://www.sooplive.co.kr/" target="_blank" rel="noopener">
+                    <span>제리츄 방송국 바로가기</span>
+                    <span aria-hidden="true">↗</span>
+                </a>
+            </section>
+        </div>
+
+        <!-- 오른쪽 영역 -->
+        <div class="right-column">
+            <!-- 월간 / 주간 전환 방송 일정표 -->
+            <section class="glass-card schedule-card">
+                <div class="card-title schedule-heading">
+                    <h2>
+                        <span class="title-icon" aria-hidden="true">🗓️</span>
+                        방송 일정표
+                    </h2>
+                    <div class="schedule-header-actions">
+                        <div class="view-switch" role="tablist" aria-label="일정표 보기 전환">
+                            <button id="monthViewButton" class="active" type="button" role="tab" aria-selected="true">월간 일정</button>
+                            <button id="weekViewButton" type="button" role="tab" aria-selected="false">주간 일정</button>
+                        </div>
+                        <button id="homeAddScheduleBtn" class="mini-pill-button admin-only" type="button" hidden>＋ 일정 추가</button>
+                    </div>
+                </div>
+
+                <div class="calendar-navigation">
+                    <button id="previousMonth" type="button" aria-label="이전 기간">‹</button>
+                    <h3 id="monthTitle">2026년 12월</h3>
+                    <button id="nextMonth" type="button" aria-label="다음 기간">›</button>
+                    <button id="todayJumpButton" class="today-jump-btn" type="button" title="오늘 날짜로 이동">오늘</button>
+                </div>
+
+                <div id="monthCalendar" class="month-calendar"></div>
+                <div id="weekCalendar" class="week-calendar" hidden></div>
+
+                <div class="calendar-footer-row">
+                    <span id="scheduleRoleHint" class="role-hint">날짜를 클릭하면 일정을 자세히 볼 수 있어요</span>
+                    <p class="calendar-guide">
+                        <span><i class="dot broadcast-mark">●</i> 방송</span>
+                        <span><i class="dot rest-mark">●</i> 휴방</span>
+                        <span><i class="dot none-mark">●</i> 일정 없음</span>
+                    </p>
+                </div>
+            </section>
+
+            <!-- 하단 주간 방송 일정 -->
+            <section class="glass-card weekly-card">
+                <div class="card-title">
+                    <h2>
+                        <span class="title-icon" aria-hidden="true">⏰</span>
+                        주간 방송 일정
+                    </h2>
+                    <div class="week-navigation">
+                        <button id="previousWeek" type="button" aria-label="이전 주">‹</button>
+                        <span id="weekTitle">이번 주</span>
+                        <button id="nextWeek" type="button" aria-label="다음 주">›</button>
+                    </div>
+                </div>
+                <div id="weeklySchedule" class="weekly-schedule"></div>
+            </section>
+        </div>
+    </section>
+
+    <!-- ==================== 일정표 관리 페이지 ==================== -->
+    <section id="schedulePage" class="page sub-page" hidden>
+        <div class="page-heading">
+            <div>
+                <h1>🗓️ 방송 일정표 관리</h1>
+                <p>제리츄의 전체 방송 일정을 확인하고, 관리자 인증 후 일정을 추가·수정·삭제할 수 있어요.</p>
+            </div>
+            <div class="page-heading-actions">
+                <button id="scheduleAdminLoginBtn" class="secondary-button visitor-only" type="button">🔒 관리자 로그인</button>
+                <button id="addScheduleButton" class="primary-button admin-only" type="button" hidden>＋ 일정 추가</button>
+            </div>
+        </div>
+
+        <section class="glass-card">
+            <div class="card-title">
+                <h2>등록된 일정 목록</h2>
+                <div class="filter-pills" id="scheduleFilterGroup">
+                    <button class="filter-pill active" type="button" data-filter="all">전체</button>
+                    <button class="filter-pill" type="button" data-filter="broadcast">방송</button>
+                    <button class="filter-pill" type="button" data-filter="rest">휴방</button>
+                    <button class="filter-pill" type="button" data-filter="none">일정 없음</button>
+                </div>
+            </div>
+            <div id="scheduleManagement" class="management-list"></div>
+        </section>
+    </section>
+
+    <!-- ==================== 신청란 페이지 ==================== -->
+    <section id="applyPage" class="page sub-page" hidden>
+        <div class="page-heading">
+            <div>
+                <h1>♡ 신청란</h1>
+                <p>제리츄에게 전하고 싶은 응원 메시지나 방송 컨텐츠를 신청해 주세요.</p>
+            </div>
+        </div>
+
+        <section class="glass-card">
+            <form id="applyForm">
+                <div class="form-grid-2">
+                    <div>
+                        <label for="applyName">닉네임</label>
+                        <input id="applyName" type="text" placeholder="팬 닉네임을 입력해 주세요" maxlength="30" required>
+                    </div>
+                    <div>
+                        <label for="applyCategory">분류</label>
+                        <select id="applyCategory">
+                            <option value="소통">잡담 / 소통</option>
+                            <option value="게임">게임 추천</option>
+                            <option value="노래">노래 신청</option>
+                            <option value="컨텐츠">컨텐츠 제안</option>
+                            <option value="응원">응원 메시지</option>
+                        </select>
+                    </div>
+                </div>
+
+                <label for="applyTitle">신청 제목</label>
+                <input id="applyTitle" type="text" placeholder="제목을 입력해 주세요" maxlength="60" required>
+
+                <label for="applyContent">신청 내용</label>
+                <textarea id="applyContent" placeholder="제리츄에게 전하고 싶은 내용을 자유롭게 적어주세요 ♡" maxlength="1000" required></textarea>
+
+                <div class="form-actions-end">
+                    <button class="primary-button" type="submit">♡ 신청하기</button>
+                </div>
+            </form>
+            <div id="applyResult" class="form-result" role="status" aria-live="polite"></div>
+        </section>
+
+        <!-- 관리자 전용 신청 내역 확인 & 주제별 랜덤 뽑기 -->
+        <section id="adminApplicationSection" class="glass-card admin-only sub-card-spacer" hidden>
+            <div class="card-title">
+                <h2>💌 접수된 신청 내역 (관리자 전용)</h2>
+                <div class="card-actions">
+                    <span id="applicationCountBadge" class="status-badge">0건</span>
+                    <button id="openRandomDrawModalBtn" class="primary-button small-btn" type="button">🎲 랜덤 뽑기 창 열기</button>
+                </div>
+            </div>
+
+            <div class="random-draw-toolbar">
+                <div class="filter-pills" id="applicationCategoryGroup" role="tablist" aria-label="신청 주제 선택">
+                    <button class="filter-pill active" type="button" data-app-category="all">전체</button>
+                    <button class="filter-pill" type="button" data-app-category="소통">소통</button>
+                    <button class="filter-pill" type="button" data-app-category="게임">게임</button>
+                    <button class="filter-pill" type="button" data-app-category="노래">노래</button>
+                    <button class="filter-pill" type="button" data-app-category="컨텐츠">컨텐츠</button>
+                    <button class="filter-pill" type="button" data-app-category="응원">응원</button>
+                </div>
+            </div>
+
+            <div id="applicationList" class="management-list"></div>
+        </section>
+    </section>
+
+    <!-- ==================== 공지사항 페이지 ==================== -->
+    <section id="noticePage" class="page sub-page" hidden>
+        <div class="page-heading">
+            <div>
+                <h1>📢 공지사항</h1>
+                <p>제리츄의 새로운 소식과 방송 안내를 확인해 주세요.</p>
+            </div>
+            <div class="page-heading-actions">
+                <button id="noticeAdminLoginBtn" class="secondary-button visitor-only" type="button">🔒 관리자 로그인</button>
+                <button id="addNoticeButton" class="primary-button admin-only" type="button" hidden>＋ 공지 작성</button>
+            </div>
+        </div>
+
+        <section class="glass-card">
+            <div id="allNoticeList" class="notice-full-list"></div>
+        </section>
+    </section>
+</main>
+
+<footer>
+    <div class="footer-brand">JERRYCHU FAN PAGE ♡</div>
+    <p>언제나, 제리츄와 함께해요! · <span id="syncModeFooter">연결 확인 중...</span></p>
+</footer>
+
+<!-- ==================== 모달 1: 일정 추가/수정 (관리자 전용) ==================== -->
+<div id="scheduleModal" class="modal" hidden>
+    <div class="modal-content glass-modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <div class="card-title">
+            <h2 id="modalTitle">일정 추가</h2>
+            <button id="closeModal" class="close-button" type="button" aria-label="닫기">✕</button>
+        </div>
+
+        <form id="scheduleForm">
+            <label for="scheduleDate">날짜</label>
+            <input id="scheduleDate" type="date" required>
+
+            <label for="scheduleType">일정 종류</label>
+            <select id="scheduleType">
+                <option value="broadcast">방송</option>
+                <option value="rest">휴방</option>
+                <option value="none">방송 일정 없음</option>
+            </select>
+
+            <label for="scheduleText">일정 내용</label>
+            <input id="scheduleText" type="text" placeholder="예: 20:00 소통 방송" maxlength="40">
+
+            <div class="modal-buttons">
+                <button type="button" id="deleteSchedule" class="delete-button">삭제</button>
+                <button type="submit" class="primary-button">저장</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ==================== 모달 2: 일정 상세 보기 (방문자용 읽기 전용) ==================== -->
+<div id="scheduleDetailModal" class="modal" hidden>
+    <div class="modal-content glass-modal" role="dialog" aria-modal="true" aria-labelledby="detailModalTitle">
+        <div class="card-title">
+            <h2 id="detailModalTitle">일정 상세</h2>
+            <button id="closeDetailModal" class="close-button" type="button" aria-label="닫기">✕</button>
+        </div>
+        <div class="detail-body">
+            <div class="detail-meta">
+                <span id="detailDate" class="detail-date"></span>
+                <span id="detailTypeBadge" class="event-tag"></span>
+            </div>
+            <p id="detailText" class="detail-text"></p>
+        </div>
+        <div class="modal-buttons">
+            <button id="detailAdminLoginTrigger" class="secondary-button" type="button">🔒 관리자 수정</button>
+            <button id="closeDetailConfirm" class="primary-button" type="button">확인</button>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== 모달 3: 공지사항 상세 보기 ==================== -->
+<div id="noticeDetailModal" class="modal" hidden>
+    <div class="modal-content glass-modal" role="dialog" aria-modal="true" aria-labelledby="noticeDetailTitle">
+        <div class="card-title">
+            <h2 id="noticeDetailTitle">공지사항</h2>
+            <button id="closeNoticeDetailModal" class="close-button" type="button" aria-label="닫기">✕</button>
+        </div>
+        <div class="detail-body">
+            <time id="noticeDetailDate" class="notice-detail-date"></time>
+            <div id="noticeDetailContent" class="notice-detail-content"></div>
+        </div>
+        <div class="modal-buttons">
+            <button id="noticeDetailCloseBtn" class="primary-button" type="button">닫기</button>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== 모달 4: 공지사항 작성/수정 (관리자 전용) ==================== -->
+<div id="noticeModal" class="modal" hidden>
+    <div class="modal-content glass-modal" role="dialog" aria-modal="true" aria-labelledby="noticeModalTitle">
+        <div class="card-title">
+            <h2 id="noticeModalTitle">공지사항 작성</h2>
+            <button id="closeNoticeModal" class="close-button" type="button" aria-label="닫기">✕</button>
+        </div>
+        <form id="noticeForm">
+            <label for="noticeTitleInput">제목</label>
+            <input id="noticeTitleInput" type="text" placeholder="공지 제목을 입력해 주세요" maxlength="80" required>
+
+            <label for="noticeDateInput">표시 날짜 (예: 12.01)</label>
+            <input id="noticeDateInput" type="text" placeholder="12.01" maxlength="20" required>
+
+            <label for="noticeContentInput">상세 내용</label>
+            <textarea id="noticeContentInput" placeholder="공지사항 상세 내용을 입력해 주세요" maxlength="2000" required></textarea>
+
+            <label class="checkbox-label">
+                <input id="noticePinnedInput" type="checkbox">
+                <span>상단 고정 공지로 표시</span>
+            </label>
+
+            <div class="modal-buttons">
+                <button type="submit" class="primary-button">저장</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ==================== 모달 5: 실시간 방송 현황 설정 (관리자 전용) ==================== -->
+<div id="liveModal" class="modal" hidden>
+    <div class="modal-content glass-modal" role="dialog" aria-modal="true" aria-labelledby="liveModalTitle">
+        <div class="card-title">
+            <h2 id="liveModalTitle">실시간 방송 현황 설정</h2>
+            <button id="closeLiveModal" class="close-button" type="button" aria-label="닫기">✕</button>
+        </div>
+        <form id="liveForm">
+            <label for="liveModeInput">상태 확인 방식</label>
+            <select id="liveModeInput">
+                <option value="auto">SOOP 자동 확인 + 수동 기본값</option>
+                <option value="manual">관리자 수동 설정 사용</option>
+            </select>
+
+            <label for="liveStatusInput">현재 방송 상태</label>
+            <select id="liveStatusInput">
+                <option value="live">방송 중</option>
+                <option value="preparing">방송 준비 중</option>
+                <option value="offline">방송 종료</option>
+                <option value="none">방송 일정 없음</option>
+            </select>
+
+            <label for="liveHeadlineInput">상태 문구 (제목)</label>
+            <input id="liveHeadlineInput" type="text" placeholder="예: 방송 준비 중이에요!" maxlength="40">
+
+            <label for="liveMessageInput">안내 메시지</label>
+            <input id="liveMessageInput" type="text" placeholder="예: 조금만 기다려주세요! ♡" maxlength="80">
+
+            <label for="liveSoopIdInput">SOOP BJ ID (선택)</label>
+            <input id="liveSoopIdInput" type="text" placeholder="예: jerrychu" maxlength="40">
+
+            <label for="liveStationUrlInput">방송국 바로가기 URL</label>
+            <input id="liveStationUrlInput" type="url" placeholder="https://www.sooplive.co.kr/...">
+
+            <label for="livePreviewUrlInput">방송 중 미리보기 이미지 URL (선택)</label>
+            <input id="livePreviewUrlInput" type="url" placeholder="비워두면 SOOP 썸네일 또는 기본 방송 이미지를 표시해요">
+
+            <div class="modal-buttons">
+                <button type="submit" class="primary-button">적용 및 저장</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ==================== 모달 6: 관리자 인증 & Supabase 상태 ==================== -->
+<div id="adminModal" class="modal" hidden>
+    <div class="modal-content glass-modal" role="dialog" aria-modal="true" aria-labelledby="adminModalTitle">
+        <div class="card-title">
+            <h2 id="adminModalTitle">관리자 인증</h2>
+            <button id="closeAdminModal" class="close-button" type="button" aria-label="닫기">✕</button>
+        </div>
+
+        <div id="connectionStatusBox" class="connection-box"></div>
+
+        <form id="adminLoginForm">
+            <div id="supabaseAuthFields">
+                <label for="adminEmail">관리자 이메일</label>
+                <input id="adminEmail" type="email" placeholder="admin@example.com" autocomplete="username">
+            </div>
+
+            <label for="adminPassword">관리자 비밀번호</label>
+            <input id="adminPassword" type="password" placeholder="비밀번호를 입력해 주세요" autocomplete="current-password" required>
+
+            <p id="localAuthHint" class="auth-hint" hidden></p>
+
+            <div class="modal-buttons">
+                <button type="submit" class="primary-button">🔓 로그인</button>
+            </div>
+        </form>
+
+        <div id="adminSessionPanel" class="admin-session-panel" hidden>
+            <p class="session-active-text">현재 <strong>관리자 권한</strong>으로 로그인되어 있습니다. 일정·공지·방송 상태를 직접 수정할 수 있어요.</p>
+            <div class="modal-buttons">
+                <button id="syncRefreshBtn" class="secondary-button" type="button">↻ 데이터 새로고침</button>
+                <button id="adminLogoutBtn" class="delete-button" type="button">로그아웃</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== 모달 7: 주제별 랜덤 뽑기 전용 창 (관리자 전용) ==================== -->
+<div id="randomDrawModal" class="modal" hidden>
+    <div class="modal-content glass-modal random-draw-modal" role="dialog" aria-modal="true" aria-labelledby="randomDrawModalTitle">
+        <div class="card-title">
+            <h2 id="randomDrawModalTitle">🎲 주제별 랜덤 뽑기</h2>
+            <button id="closeRandomDrawModal" class="close-button" type="button" aria-label="닫기">✕</button>
+        </div>
+
+        <div class="random-modal-topics">
+            <div class="filter-pills" id="modalCategoryGroup" role="tablist" aria-label="뽑기 주제 선택">
+                <button class="filter-pill active" type="button" data-draw-category="all">전체</button>
+                <button class="filter-pill" type="button" data-draw-category="소통">소통</button>
+                <button class="filter-pill" type="button" data-draw-category="게임">게임</button>
+                <button class="filter-pill" type="button" data-draw-category="노래">노래</button>
+                <button class="filter-pill" type="button" data-draw-category="컨텐츠">컨텐츠</button>
+                <button class="filter-pill" type="button" data-draw-category="응원">응원</button>
+            </div>
+        </div>
+
+        <div class="random-modal-options">
+            <span id="drawPoolStatusText" class="draw-pool-status">추첨 가능: 0건</span>
+            <div class="random-draw-controls">
+                <label class="checkbox-label compact-checkbox">
+                    <input id="excludeDrawnCheckbox" type="checkbox" checked>
+                    <span>이미 뽑힌 신청 제외</span>
+                </label>
+                <button id="resetDrawnPoolButton" class="secondary-button small-btn" type="button" hidden>↺ 기록 초기화</button>
+            </div>
+        </div>
+
+        <div id="randomDrawIdleBox" class="random-draw-idle">
+            <div class="random-idle-icon" aria-hidden="true">🎲</div>
+            <p id="randomIdleText">주제를 선택한 뒤 아래 뽑기 버튼을 눌러 주세요! ♡</p>
+        </div>
+
+        <div id="randomPickResultBox" class="random-pick-card" hidden aria-live="polite">
+            <div class="random-pick-header">
+                <span id="randomPickBadgeLabel" class="random-pick-label">✨ 랜덤 뽑기 당첨!</span>
+                <div class="random-pick-meta">
+                    <span id="pickedCategoryBadge" class="notice-pin-tag"></span>
+                    <span id="pickedAuthorDate" class="picked-author-date"></span>
+                </div>
+            </div>
+            <h3 id="pickedTitle" class="random-pick-title"></h3>
+            <p id="pickedContent" class="random-pick-content"></p>
+        </div>
+
+        <div class="modal-buttons random-modal-footer">
+            <button id="deletePickedButton" class="delete-button small-btn" type="button" hidden>삭제</button>
+            <button id="closeRandomDrawConfirm" class="secondary-button" type="button">닫기</button>
+            <button id="randomPickButton" class="primary-button" type="button">🎲 뽑기 시작!</button>
+        </div>
+    </div>
+</div>
+
+<div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+<!-- Supabase SDK (미연결 시에도 안전하게 로컬 모드로 동작) -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-config.js"></script>
+<script src="script.js"></script>
+</body>
+</html>

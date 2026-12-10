@@ -1,0 +1,1865 @@
+/* ==============================
+   1. 기본 설정 및 상태
+============================== */
+
+const STORAGE_KEY = "jerrychu_schedules";
+const NOTICE_KEY = "jerrychu_notices";
+const APPLY_KEY = "jerrychu_applications";
+const LIVE_KEY = "jerrychu_live_status";
+const LOCAL_ADMIN_SESSION_KEY = "jerrychu_local_admin_session";
+
+const CONFIG = window.JERRYCHU_CONFIG || {};
+const today = new Date();
+today.setHours(0, 0, 0, 0);
+
+let currentMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+let currentWeek = new Date(today);
+let topScheduleView = "month"; // "month" | "week"
+let scheduleFilter = "all"; // "all" | "broadcast" | "rest" | "none"
+
+let editingDate = null;
+let editingNoticeId = null;
+
+let supabaseClient = null;
+let isSupabaseConnected = false;
+let isAdmin = false;
+let currentAdminEmail = "";
+
+/* 기존 11월 일정 데이터 보존 + 첫 실행 시 현재 월(12월) 기본 표시용 시드 */
+const defaultSchedules = {
+    "2026-11-02": { type: "rest", text: "휴방" },
+    "2026-11-03": { type: "broadcast", text: "방송" },
+    "2026-11-04": { type: "broadcast", text: "방송" },
+    "2026-11-05": { type: "rest", text: "휴방" },
+    "2026-11-06": { type: "broadcast", text: "방송" },
+    "2026-11-07": { type: "broadcast", text: "방송" },
+    "2026-11-09": { type: "broadcast", text: "방송" },
+    "2026-11-10": { type: "broadcast", text: "방송" },
+    "2026-11-11": { type: "rest", text: "휴방" },
+    "2026-11-12": { type: "broadcast", text: "방송" },
+    "2026-11-13": { type: "broadcast", text: "방송" },
+    "2026-11-14": { type: "broadcast", text: "방송" },
+    "2026-11-16": { type: "broadcast", text: "방송" },
+    "2026-11-17": { type: "broadcast", text: "방송" },
+    "2026-11-18": { type: "rest", text: "휴방" },
+    "2026-11-19": { type: "broadcast", text: "방송" },
+    "2026-11-20": { type: "broadcast", text: "방송" },
+    "2026-11-21": { type: "broadcast", text: "방송" },
+    "2026-11-23": { type: "broadcast", text: "방송" },
+    "2026-11-24": { type: "broadcast", text: "방송" },
+    "2026-11-25": { type: "rest", text: "휴방" },
+    "2026-11-26": { type: "broadcast", text: "방송" },
+    "2026-11-27": { type: "broadcast", text: "방송" },
+    "2026-11-28": { type: "broadcast", text: "방송" },
+    "2026-12-01": { type: "broadcast", text: "20:00 방송" },
+    "2026-12-02": { type: "rest", text: "휴방" },
+    "2026-12-03": { type: "broadcast", text: "20:00 방송" },
+    "2026-12-04": { type: "broadcast", text: "21:00 게임" },
+    "2026-12-05": { type: "broadcast", text: "20:00 노래" },
+    "2026-12-06": { type: "rest", text: "휴방" }
+};
+
+const defaultNotices = [
+    {
+        id: 1,
+        title: "제리츄 11월 방송 일정이 공개되었어요!",
+        date: "11.22",
+        content: "11월 방송 일정표가 업데이트되었어요!\n일정표에서 방송 날짜와 휴방일을 미리 확인해 주세요 ♡",
+        isPinned: true,
+        createdAt: "2026-11-22T12:00:00Z"
+    },
+    {
+        id: 2,
+        title: "팬카페 이벤트 안내! 🎉",
+        date: "11.20",
+        content: "항상 응원해 주시는 팬분들을 위해 작은 이벤트를 준비했어요.\n자세한 내용은 방송과 공지사항에서 함께 확인해 주세요!",
+        isPinned: false,
+        createdAt: "2026-11-20T12:00:00Z"
+    },
+    {
+        id: 3,
+        title: "항상 고마워요! ♡",
+        date: "11.18",
+        content: "언제나 제리츄와 함께해 주셔서 진심으로 감사해요!\n오늘도 따뜻하고 행복한 하루 보내세요 ♡",
+        isPinned: false,
+        createdAt: "2026-11-18T12:00:00Z"
+    }
+];
+
+const defaultLiveConfig = {
+    mode: CONFIG.SOOP_BJ_ID ? "auto" : "manual",
+    status: "preparing",
+    headline: "방송 준비 중이에요!",
+    message: "조금만 기다려주세요! ♡",
+    soopBjId: CONFIG.SOOP_BJ_ID || "",
+    stationUrl: CONFIG.SOOP_STATION_URL || "https://www.sooplive.co.kr/",
+    previewUrl: ""
+};
+
+let schedules = loadData(STORAGE_KEY, { ...defaultSchedules });
+let notices = normalizeNotices(loadData(NOTICE_KEY, defaultNotices));
+let applications = loadData(APPLY_KEY, []);
+let liveConfig = { ...defaultLiveConfig, ...loadData(LIVE_KEY, {}) };
+
+/* ==============================
+   2. 로컬 저장소 및 유틸리티
+============================== */
+
+function loadData(key, fallback) {
+    try {
+        const saved = localStorage.getItem(key);
+        return saved ? JSON.parse(saved) : fallback;
+    } catch (error) {
+        console.error("데이터 불러오기 오류:", error);
+        return fallback;
+    }
+}
+
+function saveLocal(key, value) {
+    try {
+        localStorage.setItem(key, JSON.stringify(value));
+    } catch (error) {
+        console.error("로컬 저장 오류:", error);
+    }
+}
+
+function normalizeNotices(list) {
+    if (!Array.isArray(list)) return [];
+    return list.map((item, idx) => ({
+        id: item.id ?? Date.now() + idx,
+        title: item.title || "공지사항",
+        date: item.date || item.display_date || formatShortDate(today),
+        content: item.content || `${item.title || "공지사항"}\n\n제리츄 팬페이지 공지사항입니다. ♡`,
+        isPinned: Boolean(item.isPinned ?? item.is_pinned),
+        createdAt: item.createdAt || item.created_at || new Date(Date.now() - idx * 1000).toISOString()
+    }));
+}
+
+function showToast(message) {
+    const container = document.getElementById("toastContainer");
+    if (!container) return;
+
+    const toast = document.createElement("div");
+    toast.className = "toast";
+    toast.textContent = message;
+    container.appendChild(toast);
+
+    setTimeout(() => {
+        toast.style.opacity = "0";
+        toast.style.transform = "translateY(8px)";
+        toast.style.transition = "all 0.25s ease";
+        setTimeout(() => toast.remove(), 260);
+    }, 2600);
+}
+
+/* ==============================
+   3. 날짜 헬퍼
+============================== */
+
+function dateKey(date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+}
+
+function parseDateKey(key) {
+    const [y, m, d] = key.split("-").map(Number);
+    return new Date(y, m - 1, d);
+}
+
+function formatDate(date) {
+    return `${date.getMonth() + 1}월 ${date.getDate()}일`;
+}
+
+function formatFullKoreanDate(key) {
+    const d = parseDateKey(key);
+    const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
+    return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${weekdays[d.getDay()]})`;
+}
+
+function formatShortDate(date) {
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return `${m}.${d}`;
+}
+
+function getMonday(date) {
+    const result = new Date(date);
+    const day = result.getDay();
+    result.setDate(result.getDate() + (day === 0 ? -6 : 1 - day));
+    result.setHours(0, 0, 0, 0);
+    return result;
+}
+
+function getWeekRangeLabel(monday) {
+    const sunday = new Date(monday);
+    sunday.setDate(monday.getDate() + 6);
+    return `${monday.getMonth() + 1}.${monday.getDate()} ~ ${sunday.getMonth() + 1}.${sunday.getDate()}`;
+}
+
+function getScheduleLabel(schedule) {
+    if (!schedule) return "일정 미정";
+    if (schedule.type === "rest") return schedule.text || "휴방";
+    if (schedule.type === "none") return schedule.text || "일정 없음";
+    return schedule.text || "방송";
+}
+
+function getScheduleTypeName(type) {
+    if (type === "broadcast") return "방송";
+    if (type === "rest") return "휴방";
+    if (type === "none") return "일정 없음";
+    return "미정";
+}
+
+/* ==============================
+   4. Supabase 연동 & 실시간 동기화
+============================== */
+
+function hasValidSupabaseConfig() {
+    return Boolean(
+        CONFIG.SUPABASE_URL &&
+        CONFIG.SUPABASE_ANON_KEY &&
+        CONFIG.SUPABASE_URL.startsWith("http") &&
+        window.supabase &&
+        typeof window.supabase.createClient === "function"
+    );
+}
+
+async function initDataLayer() {
+    if (hasValidSupabaseConfig()) {
+        try {
+            supabaseClient = window.supabase.createClient(
+                CONFIG.SUPABASE_URL,
+                CONFIG.SUPABASE_ANON_KEY
+            );
+            isSupabaseConnected = true;
+
+            const { data: sessionData } = await supabaseClient.auth.getSession();
+            applySessionState(sessionData?.session || null);
+
+            supabaseClient.auth.onAuthStateChange((_event, session) => {
+                applySessionState(session);
+            });
+
+            await fetchAllFromSupabase();
+            subscribeSupabaseRealtime();
+        } catch (error) {
+            console.error("Supabase 초기화 오류:", error);
+            isSupabaseConnected = false;
+            restoreLocalAdminSession();
+        }
+    } else {
+        isSupabaseConnected = false;
+        restoreLocalAdminSession();
+    }
+
+    updateAuthUI();
+    renderAllSchedules();
+    renderNotices();
+    await refreshLiveStatus();
+}
+
+function applySessionState(session) {
+    isAdmin = Boolean(session?.user);
+    currentAdminEmail = session?.user?.email || "";
+    updateAuthUI();
+    if (isAdmin && isSupabaseConnected) {
+        fetchApplicationsFromSupabase();
+    }
+}
+
+function restoreLocalAdminSession() {
+    isAdmin = sessionStorage.getItem(LOCAL_ADMIN_SESSION_KEY) === "true";
+    currentAdminEmail = isAdmin ? "로컬 관리자" : "";
+}
+
+async function fetchAllFromSupabase() {
+    if (!supabaseClient) return;
+
+    try {
+        const [schedRes, noticeRes, liveRes] = await Promise.all([
+            supabaseClient.from("schedules").select("*"),
+            supabaseClient.from("notices").select("*").order("is_pinned", { ascending: false }).order("created_at", { ascending: false }),
+            supabaseClient.from("broadcast_status").select("*").eq("id", 1).maybeSingle()
+        ]);
+
+        if (!schedRes.error && Array.isArray(schedRes.data) && schedRes.data.length > 0) {
+            const mapped = {};
+            schedRes.data.forEach((row) => {
+                mapped[row.date_key] = { type: row.type, text: row.text || "" };
+            });
+            schedules = mapped;
+            saveLocal(STORAGE_KEY, schedules);
+        }
+
+        if (!noticeRes.error && Array.isArray(noticeRes.data) && noticeRes.data.length > 0) {
+            notices = normalizeNotices(noticeRes.data);
+            saveLocal(NOTICE_KEY, notices);
+        }
+
+        if (!liveRes.error && liveRes.data) {
+            liveConfig = {
+                mode: liveRes.data.mode || "manual",
+                status: liveRes.data.status || "preparing",
+                headline: liveRes.data.headline || defaultLiveConfig.headline,
+                message: liveRes.data.message || defaultLiveConfig.message,
+                soopBjId: liveRes.data.soop_bj_id || CONFIG.SOOP_BJ_ID || "",
+                stationUrl: liveRes.data.station_url || CONFIG.SOOP_STATION_URL || "https://www.sooplive.co.kr/",
+                previewUrl: liveRes.data.preview_url || ""
+            };
+            saveLocal(LIVE_KEY, liveConfig);
+        }
+
+        if (isAdmin) {
+            await fetchApplicationsFromSupabase();
+        }
+    } catch (error) {
+        console.error("Supabase 데이터 조회 오류:", error);
+    }
+}
+
+async function fetchApplicationsFromSupabase() {
+    if (!supabaseClient || !isAdmin) return;
+    const { data, error } = await supabaseClient
+        .from("applications")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+    if (!error && Array.isArray(data)) {
+        applications = data.map((row) => ({
+            id: row.id,
+            name: row.name,
+            category: row.category || "소통",
+            title: row.title,
+            content: row.content,
+            date: new Date(row.created_at).toLocaleString("ko-KR")
+        }));
+        renderApplications();
+    }
+}
+
+function subscribeSupabaseRealtime() {
+    if (!supabaseClient) return;
+    try {
+        supabaseClient
+            .channel("jerrychu-public-sync")
+            .on("postgres_changes", { event: "*", schema: "public", table: "schedules" }, async () => {
+                await fetchAllFromSupabase();
+                renderAllSchedules();
+            })
+            .on("postgres_changes", { event: "*", schema: "public", table: "notices" }, async () => {
+                await fetchAllFromSupabase();
+                renderNotices();
+            })
+            .on("postgres_changes", { event: "*", schema: "public", table: "broadcast_status" }, async () => {
+                await fetchAllFromSupabase();
+                await refreshLiveStatus();
+            })
+            .subscribe();
+    } catch (error) {
+        console.warn("Realtime 구독 생략:", error);
+    }
+}
+
+/* ==============================
+   5. 관리자 인증 UI 및 제어
+============================== */
+
+function updateAuthUI() {
+    const adminBtn = document.getElementById("adminAuthButton");
+    const adminIcon = document.getElementById("adminAuthIcon");
+    const adminLabel = document.getElementById("adminAuthLabel");
+    const roleHint = document.getElementById("scheduleRoleHint");
+    const syncFooter = document.getElementById("syncModeFooter");
+
+    adminBtn.classList.toggle("is-admin", isAdmin);
+    adminIcon.textContent = isAdmin ? "🔓" : "🔒";
+    adminLabel.textContent = isAdmin ? "관리자 ON" : "관리자";
+
+    if (roleHint) {
+        roleHint.textContent = isAdmin
+            ? "관리자 모드: 날짜를 클릭해 일정을 추가·수정·삭제할 수 있어요"
+            : "방문자 모드: 날짜를 클릭하면 상세 일정을 확인할 수 있어요";
+    }
+
+    if (syncFooter) {
+        syncFooter.textContent = isSupabaseConnected
+            ? "Supabase 실시간 공유 연결됨"
+            : "로컬 저장 모드 (공유 저장소는 supabase-config.js 설정 필요)";
+    }
+
+    document.querySelectorAll(".admin-only").forEach((el) => {
+        el.hidden = !isAdmin;
+    });
+
+    document.querySelectorAll(".visitor-only").forEach((el) => {
+        el.hidden = isAdmin;
+    });
+
+    renderScheduleManagement();
+    renderNotices();
+    renderApplications();
+}
+
+function openAdminModal() {
+    const modal = document.getElementById("adminModal");
+    const statusBox = document.getElementById("connectionStatusBox");
+    const loginForm = document.getElementById("adminLoginForm");
+    const sessionPanel = document.getElementById("adminSessionPanel");
+    const supabaseFields = document.getElementById("supabaseAuthFields");
+    const localHint = document.getElementById("localAuthHint");
+
+    if (isSupabaseConnected) {
+        statusBox.innerHTML = "";
+        const title = document.createElement("strong");
+        title.textContent = "☁️ Supabase 공유 저장소 연결됨";
+        const desc = document.createElement("div");
+        desc.textContent = isAdmin
+            ? `로그인 계정: ${currentAdminEmail} · 수정한 일정과 공지사항이 모든 방문자에게 즉시 공유됩니다.`
+            : "관리자 이메일과 비밀번호로 로그인하면 일정표와 공지사항을 모든 방문자에게 공유 수정할 수 있습니다.";
+        statusBox.append(title, desc);
+
+        supabaseFields.hidden = false;
+        localHint.hidden = true;
+    } else {
+        statusBox.innerHTML = "";
+        const title = document.createElement("strong");
+        title.textContent = "💾 현재 로컬 저장 모드 (Supabase 미연결)";
+        const desc = document.createElement("div");
+        desc.textContent = "지금은 이 브라우저에만 저장됩니다. 다른 컴퓨터/브라우저에서도 일정을 공유하려면 supabase-config.js에 Supabase URL과 Anon Key를 입력하고 supabase-setup.sql을 실행해 주세요.";
+        statusBox.append(title, desc);
+
+        supabaseFields.hidden = true;
+        localHint.hidden = false;
+        localHint.textContent = "테스트용 로컬 관리자 비밀번호는 supabase-config.js에서 변경할 수 있습니다.";
+    }
+
+    loginForm.hidden = isAdmin;
+    sessionPanel.hidden = !isAdmin;
+    modal.hidden = false;
+}
+
+function closeAdminModal() {
+    document.getElementById("adminModal").hidden = true;
+}
+
+document.getElementById("adminAuthButton").addEventListener("click", openAdminModal);
+document.getElementById("scheduleAdminLoginBtn").addEventListener("click", openAdminModal);
+document.getElementById("noticeAdminLoginBtn").addEventListener("click", openAdminModal);
+document.getElementById("detailAdminLoginTrigger").addEventListener("click", () => {
+    closeDetailModal();
+    openAdminModal();
+});
+document.getElementById("closeAdminModal").addEventListener("click", closeAdminModal);
+
+document.getElementById("adminLoginForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const email = document.getElementById("adminEmail").value.trim();
+    const password = document.getElementById("adminPassword").value;
+
+    if (isSupabaseConnected) {
+        if (!email || !password) {
+            showToast("관리자 이메일과 비밀번호를 입력해 주세요.");
+            return;
+        }
+        const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+        if (error) {
+            showToast("로그인 실패: 이메일 또는 비밀번호를 확인해 주세요.");
+            return;
+        }
+        applySessionState(data.session);
+        await fetchAllFromSupabase();
+        renderAllSchedules();
+        renderNotices();
+        closeAdminModal();
+        showToast("관리자 로그인 완료! 이제 일정을 수정할 수 있어요.");
+    } else {
+        const expected = CONFIG.LOCAL_ADMIN_PASSCODE || "jerrychu1234";
+        if (password !== expected) {
+            showToast("관리자 비밀번호가 일치하지 않습니다.");
+            return;
+        }
+        sessionStorage.setItem(LOCAL_ADMIN_SESSION_KEY, "true");
+        restoreLocalAdminSession();
+        updateAuthUI();
+        closeAdminModal();
+        showToast("로컬 관리자 모드가 활성화되었습니다.");
+    }
+    event.target.reset();
+});
+
+document.getElementById("adminLogoutBtn").addEventListener("click", async () => {
+    if (isSupabaseConnected && supabaseClient) {
+        await supabaseClient.auth.signOut();
+    }
+    sessionStorage.removeItem(LOCAL_ADMIN_SESSION_KEY);
+    isAdmin = false;
+    currentAdminEmail = "";
+    updateAuthUI();
+    closeAdminModal();
+    showToast("관리자 로그아웃되었습니다.");
+});
+
+document.getElementById("syncRefreshBtn").addEventListener("click", async () => {
+    if (isSupabaseConnected) {
+        await fetchAllFromSupabase();
+        renderAllSchedules();
+        renderNotices();
+        await refreshLiveStatus();
+        showToast("최신 데이터를 불러왔습니다.");
+    } else {
+        renderAllSchedules();
+        renderNotices();
+        showToast("로컬 데이터를 새로고침했습니다.");
+    }
+});
+
+/* ==============================
+   6. 월간 & 주간 일정표 렌더링
+============================== */
+
+function updateTopCalendarTitle() {
+    const title = document.getElementById("monthTitle");
+    if (topScheduleView === "month") {
+        const year = currentMonth.getFullYear();
+        const month = currentMonth.getMonth();
+        title.textContent = `${year}년 ${month + 1}월`;
+    } else {
+        const monday = getMonday(currentWeek);
+        title.textContent = getWeekRangeLabel(monday);
+    }
+}
+
+function renderMonth() {
+    const calendar = document.getElementById("monthCalendar");
+    const year = currentMonth.getFullYear();
+    const month = currentMonth.getMonth();
+
+    updateTopCalendarTitle();
+    calendar.innerHTML = "";
+
+    const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
+    weekdays.forEach((day, index) => {
+        const cell = document.createElement("div");
+        cell.className = "calendar-cell day-name";
+        if (index === 0) cell.classList.add("sunday");
+        if (index === 6) cell.classList.add("saturday");
+        cell.textContent = day;
+        calendar.appendChild(cell);
+    });
+
+    const firstDay = new Date(year, month, 1).getDay();
+    const lastDate = new Date(year, month + 1, 0).getDate();
+    const previousLastDate = new Date(year, month, 0).getDate();
+    const totalCells = Math.ceil((firstDay + lastDate) / 7) * 7;
+
+    for (let i = 0; i < totalCells; i++) {
+        const cell = document.createElement("div");
+        cell.className = "calendar-cell";
+
+        let cellDate;
+        if (i < firstDay) {
+            cellDate = new Date(year, month - 1, previousLastDate - firstDay + i + 1);
+            cell.classList.add("other-month");
+        } else if (i >= firstDay + lastDate) {
+            cellDate = new Date(year, month + 1, i - firstDay - lastDate + 1);
+            cell.classList.add("other-month");
+        } else {
+            cellDate = new Date(year, month, i - firstDay + 1);
+        }
+
+        const weekday = cellDate.getDay();
+        const key = dateKey(cellDate);
+
+        if (weekday === 0) cell.classList.add("sunday");
+        if (weekday === 6) cell.classList.add("saturday");
+        if (key === dateKey(today)) cell.classList.add("today");
+
+        const number = document.createElement("div");
+        number.className = "calendar-day-num";
+        number.textContent = cellDate.getDate();
+        cell.appendChild(number);
+
+        const schedule = schedules[key];
+        if (schedule) {
+            const tag = document.createElement("span");
+            tag.className = `event-tag ${schedule.type}`;
+            tag.textContent = getScheduleLabel(schedule);
+            cell.appendChild(tag);
+        }
+
+        cell.addEventListener("click", () => handleDateClick(key));
+        calendar.appendChild(cell);
+    }
+}
+
+function buildWeekDayCard(date, dayLabel) {
+    const key = dateKey(date);
+    const schedule = schedules[key];
+
+    const card = document.createElement("div");
+    card.className = "week-day";
+    if (key === dateKey(today)) card.classList.add("today");
+
+    const dayName = document.createElement("strong");
+    dayName.textContent = dayLabel;
+
+    const dateText = document.createElement("time");
+    dateText.textContent = formatDate(date);
+
+    const status = document.createElement("span");
+    const statusClass = schedule ? schedule.type : "unset";
+    status.className = `week-status-pill ${statusClass}`;
+    status.textContent = getScheduleLabel(schedule);
+
+    card.append(dayName, dateText, status);
+    card.addEventListener("click", () => handleDateClick(key));
+    return card;
+}
+
+function renderWeek() {
+    const container = document.getElementById("weeklySchedule");
+    const weekCalendar = document.getElementById("weekCalendar");
+    const title = document.getElementById("weekTitle");
+
+    container.innerHTML = "";
+    weekCalendar.innerHTML = "";
+
+    const monday = getMonday(currentWeek);
+    const days = ["월요일", "화요일", "수요일", "목요일", "금요일", "토요일", "일요일"];
+
+    title.textContent = getWeekRangeLabel(monday);
+    updateTopCalendarTitle();
+
+    for (let i = 0; i < 7; i++) {
+        const date = new Date(monday);
+        date.setDate(monday.getDate() + i);
+
+        container.appendChild(buildWeekDayCard(date, days[i]));
+        weekCalendar.appendChild(buildWeekDayCard(date, days[i]));
+    }
+}
+
+function renderAllSchedules() {
+    renderMonth();
+    renderWeek();
+    renderScheduleManagement();
+}
+
+function handleDateClick(key) {
+    if (isAdmin) {
+        openScheduleModal(key);
+    } else {
+        openDetailModal(key);
+    }
+}
+
+/* ==============================
+   7. 월간 / 주간 전환 & 이동 버튼
+============================== */
+
+const monthButton = document.getElementById("monthViewButton");
+const weekButton = document.getElementById("weekViewButton");
+
+monthButton.addEventListener("click", () => {
+    topScheduleView = "month";
+    monthButton.classList.add("active");
+    weekButton.classList.remove("active");
+    monthButton.setAttribute("aria-selected", "true");
+    weekButton.setAttribute("aria-selected", "false");
+
+    document.getElementById("monthCalendar").hidden = false;
+    document.getElementById("weekCalendar").hidden = true;
+    updateTopCalendarTitle();
+});
+
+weekButton.addEventListener("click", () => {
+    topScheduleView = "week";
+    weekButton.classList.add("active");
+    monthButton.classList.remove("active");
+    weekButton.setAttribute("aria-selected", "true");
+    monthButton.setAttribute("aria-selected", "false");
+
+    document.getElementById("monthCalendar").hidden = true;
+    document.getElementById("weekCalendar").hidden = false;
+    renderWeek();
+});
+
+document.getElementById("previousMonth").addEventListener("click", () => {
+    if (topScheduleView === "month") {
+        currentMonth.setMonth(currentMonth.getMonth() - 1);
+        renderMonth();
+    } else {
+        currentWeek.setDate(currentWeek.getDate() - 7);
+        renderWeek();
+    }
+});
+
+document.getElementById("nextMonth").addEventListener("click", () => {
+    if (topScheduleView === "month") {
+        currentMonth.setMonth(currentMonth.getMonth() + 1);
+        renderMonth();
+    } else {
+        currentWeek.setDate(currentWeek.getDate() + 7);
+        renderWeek();
+    }
+});
+
+document.getElementById("todayJumpButton").addEventListener("click", () => {
+    currentMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+    currentWeek = new Date(today);
+    renderAllSchedules();
+});
+
+document.getElementById("previousWeek").addEventListener("click", () => {
+    currentWeek.setDate(currentWeek.getDate() - 7);
+    renderWeek();
+});
+
+document.getElementById("nextWeek").addEventListener("click", () => {
+    currentWeek.setDate(currentWeek.getDate() + 7);
+    renderWeek();
+});
+
+/* ==============================
+   8. 일정 편집 모달 (관리자) & 상세 모달 (방문자)
+============================== */
+
+const modal = document.getElementById("scheduleModal");
+const scheduleForm = document.getElementById("scheduleForm");
+const detailModal = document.getElementById("scheduleDetailModal");
+
+function openScheduleModal(key) {
+    if (!isAdmin) {
+        openDetailModal(key);
+        return;
+    }
+
+    editingDate = key;
+    const schedule = schedules[key];
+
+    document.getElementById("modalTitle").textContent = schedule ? "일정 수정" : "일정 추가";
+    document.getElementById("scheduleDate").value = key;
+    document.getElementById("scheduleType").value = schedule ? schedule.type : "broadcast";
+    document.getElementById("scheduleText").value = schedule ? schedule.text : "";
+    document.getElementById("deleteSchedule").hidden = !schedule;
+
+    modal.hidden = false;
+}
+
+function closeScheduleModal() {
+    modal.hidden = true;
+    editingDate = null;
+}
+
+function openDetailModal(key) {
+    const schedule = schedules[key];
+    document.getElementById("detailDate").textContent = formatFullKoreanDate(key);
+
+    const badge = document.getElementById("detailTypeBadge");
+    badge.className = `event-tag ${schedule ? schedule.type : "none"}`;
+    badge.textContent = schedule ? getScheduleTypeName(schedule.type) : "미정";
+
+    document.getElementById("detailText").textContent = schedule
+        ? getScheduleLabel(schedule)
+        : "아직 등록된 방송 일정이 없습니다.";
+
+    document.getElementById("detailAdminLoginTrigger").hidden = isAdmin;
+    detailModal.hidden = false;
+}
+
+function closeDetailModal() {
+    detailModal.hidden = true;
+}
+
+document.getElementById("closeModal").addEventListener("click", closeScheduleModal);
+document.getElementById("closeDetailModal").addEventListener("click", closeDetailModal);
+document.getElementById("closeDetailConfirm").addEventListener("click", closeDetailModal);
+
+document.getElementById("scheduleType").addEventListener("change", (event) => {
+    const textInput = document.getElementById("scheduleText");
+    if (event.target.value === "rest" && !textInput.value.trim()) {
+        textInput.value = "휴방";
+    } else if (event.target.value === "none" && !textInput.value.trim()) {
+        textInput.value = "일정 없음";
+    }
+});
+
+scheduleForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!isAdmin) {
+        showToast("관리자 로그인 후 일정을 수정할 수 있습니다.");
+        return;
+    }
+
+    const key = document.getElementById("scheduleDate").value;
+    const type = document.getElementById("scheduleType").value;
+    let text = document.getElementById("scheduleText").value.trim();
+
+    if (!key) {
+        showToast("날짜를 선택해 주세요.");
+        return;
+    }
+
+    if (type === "rest" && !text) text = "휴방";
+    if (type === "none" && !text) text = "일정 없음";
+    if (type === "broadcast" && !text) text = "방송";
+
+    // 날짜를 바꿔 저장한 경우 기존 날짜 키 정리
+    if (editingDate && editingDate !== key) {
+        delete schedules[editingDate];
+        if (isSupabaseConnected && supabaseClient) {
+            await supabaseClient.from("schedules").delete().eq("date_key", editingDate);
+        }
+    }
+
+    schedules[key] = { type, text };
+    saveLocal(STORAGE_KEY, schedules);
+
+    if (isSupabaseConnected && supabaseClient) {
+        const { error } = await supabaseClient
+            .from("schedules")
+            .upsert({ date_key: key, type, text, updated_at: new Date().toISOString() }, { onConflict: "date_key" });
+        if (error) {
+            console.error("Supabase 일정 저장 오류:", error);
+            showToast("서버 저장 중 오류가 발생했습니다. 로그인 상태를 확인해 주세요.");
+            return;
+        }
+    }
+
+    renderAllSchedules();
+    closeScheduleModal();
+    showToast("일정이 저장되었습니다. ♡");
+});
+
+document.getElementById("deleteSchedule").addEventListener("click", async () => {
+    if (!isAdmin || !editingDate) return;
+    if (!confirm("이 일정을 삭제할까요?")) return;
+
+    const targetKey = editingDate;
+    delete schedules[targetKey];
+    saveLocal(STORAGE_KEY, schedules);
+
+    if (isSupabaseConnected && supabaseClient) {
+        const { error } = await supabaseClient.from("schedules").delete().eq("date_key", targetKey);
+        if (error) {
+            console.error("Supabase 일정 삭제 오류:", error);
+            showToast("서버 삭제 중 오류가 발생했습니다.");
+            return;
+        }
+    }
+
+    renderAllSchedules();
+    closeScheduleModal();
+    showToast("일정이 삭제되었습니다.");
+});
+
+/* ==============================
+   9. 일정 관리 페이지 목록
+============================== */
+
+function renderScheduleManagement() {
+    const container = document.getElementById("scheduleManagement");
+    if (!container) return;
+    container.innerHTML = "";
+
+    const entries = Object.entries(schedules)
+        .filter(([, s]) => scheduleFilter === "all" || s.type === scheduleFilter)
+        .sort((a, b) => b[0].localeCompare(a[0]));
+
+    if (entries.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.textContent = "표시할 일정이 없습니다.";
+        container.appendChild(empty);
+        return;
+    }
+
+    entries.forEach(([key, schedule]) => {
+        const row = document.createElement("div");
+        row.className = "management-item";
+
+        const info = document.createElement("div");
+        info.className = "management-item-info";
+
+        const badge = document.createElement("span");
+        badge.className = `event-tag ${schedule.type}`;
+        badge.style.marginTop = "0";
+        badge.textContent = getScheduleTypeName(schedule.type);
+
+        const dateEl = document.createElement("strong");
+        dateEl.textContent = formatFullKoreanDate(key);
+
+        const textEl = document.createElement("span");
+        textEl.textContent = getScheduleLabel(schedule);
+
+        info.append(badge, dateEl, textEl);
+
+        const actions = document.createElement("div");
+        actions.className = "management-item-actions";
+
+        if (isAdmin) {
+            const editBtn = document.createElement("button");
+            editBtn.className = "secondary-button small-btn";
+            editBtn.type = "button";
+            editBtn.textContent = "수정";
+            editBtn.addEventListener("click", () => openScheduleModal(key));
+
+            const delBtn = document.createElement("button");
+            delBtn.className = "delete-button small-btn";
+            delBtn.type = "button";
+            delBtn.textContent = "삭제";
+            delBtn.addEventListener("click", async () => {
+                if (!confirm(`${key} 일정을 삭제할까요?`)) return;
+                delete schedules[key];
+                saveLocal(STORAGE_KEY, schedules);
+                if (isSupabaseConnected && supabaseClient) {
+                    await supabaseClient.from("schedules").delete().eq("date_key", key);
+                }
+                renderAllSchedules();
+                showToast("일정이 삭제되었습니다.");
+            });
+
+            actions.append(editBtn, delBtn);
+        } else {
+            const viewBtn = document.createElement("button");
+            viewBtn.className = "text-button";
+            viewBtn.type = "button";
+            viewBtn.textContent = "상세 ›";
+            viewBtn.addEventListener("click", () => openDetailModal(key));
+            actions.append(viewBtn);
+        }
+
+        row.append(info, actions);
+        container.appendChild(row);
+    });
+}
+
+document.getElementById("scheduleFilterGroup").addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-filter]");
+    if (!btn) return;
+    scheduleFilter = btn.dataset.filter;
+    document.querySelectorAll("#scheduleFilterGroup .filter-pill").forEach((pill) => {
+        pill.classList.toggle("active", pill.dataset.filter === scheduleFilter);
+    });
+    renderScheduleManagement();
+});
+
+document.getElementById("addScheduleButton").addEventListener("click", () => {
+    openScheduleModal(dateKey(today));
+});
+
+document.getElementById("homeAddScheduleBtn").addEventListener("click", () => {
+    openScheduleModal(dateKey(today));
+});
+
+/* ==============================
+   10. 공지사항 (목록, 상세, 추가/삭제)
+============================== */
+
+function getSortedNotices() {
+    return [...notices].sort((a, b) => {
+        if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+}
+
+function renderNotices() {
+    const homeList = document.getElementById("homeNoticeList");
+    const allList = document.getElementById("allNoticeList");
+    if (!homeList || !allList) return;
+
+    homeList.innerHTML = "";
+    allList.innerHTML = "";
+
+    const sorted = getSortedNotices();
+
+    if (sorted.length === 0) {
+        const emptyHome = document.createElement("div");
+        emptyHome.className = "empty-state";
+        emptyHome.textContent = "등록된 공지사항이 없습니다.";
+        homeList.appendChild(emptyHome);
+
+        const emptyAll = emptyHome.cloneNode(true);
+        allList.appendChild(emptyAll);
+        return;
+    }
+
+    sorted.slice(0, 4).forEach((notice) => {
+        const homeRow = document.createElement("div");
+        homeRow.className = "notice-row";
+
+        const titleWrap = document.createElement("div");
+        titleWrap.className = "notice-row-title";
+
+        const bullet = document.createElement("span");
+        bullet.className = "notice-bullet";
+        bullet.textContent = "●";
+        titleWrap.appendChild(bullet);
+
+        if (notice.isPinned) {
+            const pin = document.createElement("span");
+            pin.className = "notice-pin-tag";
+            pin.textContent = "고정";
+            titleWrap.appendChild(pin);
+        }
+
+        const titleSpan = document.createElement("span");
+        titleSpan.className = "notice-title-text";
+        titleSpan.textContent = notice.title;
+        titleWrap.appendChild(titleSpan);
+
+        const dateEl = document.createElement("time");
+        dateEl.textContent = notice.date;
+
+        homeRow.append(titleWrap, dateEl);
+        homeRow.addEventListener("click", () => openNoticeDetail(notice));
+        homeList.appendChild(homeRow);
+    });
+
+    sorted.forEach((notice) => {
+        const item = document.createElement("div");
+        item.className = "management-item";
+
+        const info = document.createElement("div");
+        info.className = "management-item-info";
+        info.style.cursor = "pointer";
+
+        if (notice.isPinned) {
+            const pin = document.createElement("span");
+            pin.className = "notice-pin-tag";
+            pin.textContent = "고정";
+            info.appendChild(pin);
+        }
+
+        const titleEl = document.createElement("strong");
+        titleEl.textContent = notice.title;
+
+        const dateEl = document.createElement("time");
+        dateEl.style.color = "#d6c4f2";
+        dateEl.style.fontSize = "12.5px";
+        dateEl.textContent = notice.date;
+
+        info.append(titleEl, dateEl);
+        info.addEventListener("click", () => openNoticeDetail(notice));
+
+        const actions = document.createElement("div");
+        actions.className = "management-item-actions";
+
+        const viewBtn = document.createElement("button");
+        viewBtn.className = "secondary-button small-btn";
+        viewBtn.type = "button";
+        viewBtn.textContent = "상세 보기";
+        viewBtn.addEventListener("click", () => openNoticeDetail(notice));
+        actions.appendChild(viewBtn);
+
+        if (isAdmin) {
+            const editBtn = document.createElement("button");
+            editBtn.className = "secondary-button small-btn";
+            editBtn.type = "button";
+            editBtn.textContent = "수정";
+            editBtn.addEventListener("click", () => openNoticeModal(notice));
+
+            const delBtn = document.createElement("button");
+            delBtn.className = "delete-button small-btn";
+            delBtn.type = "button";
+            delBtn.textContent = "삭제";
+            delBtn.addEventListener("click", () => deleteNotice(notice.id));
+
+            actions.append(editBtn, delBtn);
+        }
+
+        item.append(info, actions);
+        allList.appendChild(item);
+    });
+}
+
+function openNoticeDetail(notice) {
+    document.getElementById("noticeDetailTitle").textContent = notice.title;
+    document.getElementById("noticeDetailDate").textContent = `작성일: ${notice.date}`;
+    document.getElementById("noticeDetailContent").textContent = notice.content;
+    document.getElementById("noticeDetailModal").hidden = false;
+}
+
+function closeNoticeDetailModal() {
+    document.getElementById("noticeDetailModal").hidden = true;
+}
+
+document.getElementById("closeNoticeDetailModal").addEventListener("click", closeNoticeDetailModal);
+document.getElementById("noticeDetailCloseBtn").addEventListener("click", closeNoticeDetailModal);
+
+function openNoticeModal(notice = null) {
+    if (!isAdmin) {
+        showToast("관리자 로그인 후 공지사항을 작성할 수 있습니다.");
+        return;
+    }
+    editingNoticeId = notice ? notice.id : null;
+    document.getElementById("noticeModalTitle").textContent = notice ? "공지사항 수정" : "공지사항 작성";
+    document.getElementById("noticeTitleInput").value = notice ? notice.title : "";
+    document.getElementById("noticeDateInput").value = notice ? notice.date : formatShortDate(today);
+    document.getElementById("noticeContentInput").value = notice ? notice.content : "";
+    document.getElementById("noticePinnedInput").checked = notice ? Boolean(notice.isPinned) : false;
+    document.getElementById("noticeModal").hidden = false;
+}
+
+function closeNoticeModal() {
+    document.getElementById("noticeModal").hidden = true;
+    editingNoticeId = null;
+}
+
+document.getElementById("addNoticeButton").addEventListener("click", () => openNoticeModal(null));
+document.getElementById("homeAddNoticeBtn").addEventListener("click", () => openNoticeModal(null));
+document.getElementById("closeNoticeModal").addEventListener("click", closeNoticeModal);
+
+document.getElementById("noticeForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!isAdmin) return;
+
+    const title = document.getElementById("noticeTitleInput").value.trim();
+    const date = document.getElementById("noticeDateInput").value.trim();
+    const content = document.getElementById("noticeContentInput").value.trim();
+    const isPinned = document.getElementById("noticePinnedInput").checked;
+
+    if (!title || !date || !content) return;
+
+    if (editingNoticeId !== null) {
+        const target = notices.find((n) => n.id === editingNoticeId);
+        if (target) {
+            target.title = title;
+            target.date = date;
+            target.content = content;
+            target.isPinned = isPinned;
+        }
+        if (isSupabaseConnected && supabaseClient) {
+            await supabaseClient
+                .from("notices")
+                .update({ title, display_date: date, content, is_pinned: isPinned })
+                .eq("id", editingNoticeId);
+        }
+    } else {
+        const createdAt = new Date().toISOString();
+        let newId = Date.now();
+        if (isSupabaseConnected && supabaseClient) {
+            const { data, error } = await supabaseClient
+                .from("notices")
+                .insert({ title, display_date: date, content, is_pinned: isPinned, created_at: createdAt })
+                .select()
+                .single();
+            if (!error && data) newId = data.id;
+        }
+        notices.unshift({ id: newId, title, date, content, isPinned, createdAt });
+    }
+
+    saveLocal(NOTICE_KEY, notices);
+    renderNotices();
+    closeNoticeModal();
+    showToast("공지사항이 저장되었습니다.");
+});
+
+async function deleteNotice(id) {
+    if (!isAdmin) return;
+    if (!confirm("이 공지사항을 삭제할까요?")) return;
+
+    notices = notices.filter((n) => n.id !== id);
+    saveLocal(NOTICE_KEY, notices);
+
+    if (isSupabaseConnected && supabaseClient) {
+        await supabaseClient.from("notices").delete().eq("id", id);
+    }
+
+    renderNotices();
+    showToast("공지사항이 삭제되었습니다.");
+}
+
+/* ==============================
+   11. 실시간 방송 현황 & SOOP 연동
+============================== */
+
+const STATUS_PRESETS = {
+    live: {
+        badge: "방송 중",
+        headline: "지금 방송 중이에요! ♡",
+        message: "제리츄 방송국으로 놀러오세요!"
+    },
+    preparing: {
+        badge: "방송 준비 중",
+        headline: "방송 준비 중이에요!",
+        message: "조금만 기다려주세요! ♡"
+    },
+    offline: {
+        badge: "방송 종료",
+        headline: "오늘 방송은 종료되었어요",
+        message: "다음 방송 일정표를 확인해 주세요! 💤"
+    },
+    none: {
+        badge: "방송 일정 없음",
+        headline: "예정된 방송 일정이 없어요",
+        message: "푹 쉬고 있는 제리츄를 기다려주세요! ☁️"
+    }
+};
+
+function applyLiveCardUI(statusKey, headline, message, subInfoText = "", liveMeta = {}) {
+    const card = document.getElementById("liveStatusCard");
+    const badge = document.getElementById("liveStateBadge");
+    const statusEl = document.getElementById("liveStatus");
+    const msgEl = document.getElementById("liveMessage");
+    const subEl = document.getElementById("liveSubInfo");
+    const soopBtn = document.getElementById("soopStationButton");
+    const navSoop = document.getElementById("navSoopLink");
+    const characterWrap = document.getElementById("characterWrap");
+    const previewWrap = document.getElementById("livePreviewWrap");
+    const previewImg = document.getElementById("livePreviewImage");
+    const previewTitle = document.getElementById("livePreviewTitle");
+    const viewerBadge = document.getElementById("livePreviewViewerBadge");
+
+    const preset = STATUS_PRESETS[statusKey] || STATUS_PRESETS.preparing;
+
+    card.classList.remove("status-live", "status-preparing", "status-offline", "status-none");
+    card.classList.add(`status-${statusKey}`);
+
+    badge.textContent = preset.badge;
+    statusEl.textContent = headline || preset.headline;
+    msgEl.textContent = message || preset.message;
+    subEl.textContent = subInfoText;
+
+    const targetUrl = liveConfig.stationUrl ||
+        (liveConfig.soopBjId ? `https://ch.sooplive.co.kr/${encodeURIComponent(liveConfig.soopBjId)}` : "https://www.sooplive.co.kr/");
+    soopBtn.href = targetUrl;
+    if (navSoop) navSoop.href = targetUrl;
+
+    const isLive = statusKey === "live";
+    if (characterWrap) characterWrap.hidden = isLive;
+    if (previewWrap) {
+        previewWrap.hidden = !isLive;
+        if (isLive) {
+            previewWrap.href = targetUrl;
+            const resolvedPreview = liveConfig.previewUrl || liveMeta.thumbnailUrl || "assets/79121791738145771.png";
+            if (previewImg) {
+                previewImg.dataset.fallbackUsed = "";
+                previewImg.src = resolvedPreview;
+            }
+            if (previewTitle) {
+                previewTitle.textContent = liveMeta.title || message || headline || "제리츄 방송 중!";
+            }
+            if (viewerBadge) {
+                if (liveMeta.viewers) {
+                    viewerBadge.hidden = false;
+                    viewerBadge.textContent = `${liveMeta.viewers}명 시청 중`;
+                } else {
+                    viewerBadge.hidden = true;
+                }
+            }
+        }
+    }
+}
+
+async function checkSoopLiveStatus(bjId) {
+    if (!bjId) return null;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    try {
+        const res = await fetch(`https://chapi.sooplive.co.kr/api/${encodeURIComponent(bjId)}/station`, {
+            signal: controller.signal
+        });
+        clearTimeout(timer);
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (data && data.broad && data.broad.broad_no) {
+            return {
+                isLive: true,
+                broadNo: data.broad.broad_no,
+                title: data.broad.broad_title || "제리츄 방송 진행 중!",
+                thumbnailUrl: `https://liveimg.sooplive.co.kr/m/${data.broad.broad_no}`,
+                viewers: data.broad.current_sum_viewer || null
+            };
+        }
+        return { isLive: false };
+    } catch {
+        clearTimeout(timer);
+        return null;
+    }
+}
+
+async function refreshLiveStatus() {
+    if (liveConfig.mode === "auto" && liveConfig.soopBjId) {
+        const soopResult = await checkSoopLiveStatus(liveConfig.soopBjId);
+        if (soopResult?.isLive) {
+            applyLiveCardUI(
+                "live",
+                "지금 방송 중이에요! ♡",
+                soopResult.title,
+                `SOOP 라이브 감지 (${liveConfig.soopBjId})`,
+                {
+                    title: soopResult.title,
+                    thumbnailUrl: soopResult.thumbnailUrl,
+                    viewers: soopResult.viewers
+                }
+            );
+            return;
+        }
+        if (soopResult && !soopResult.isLive) {
+            const todaySched = schedules[dateKey(today)];
+            if (todaySched && (todaySched.type === "rest" || todaySched.type === "none")) {
+                applyLiveCardUI("none", STATUS_PRESETS.none.headline, STATUS_PRESETS.none.message, "오늘 휴방/일정 없음");
+            } else {
+                applyLiveCardUI("offline", STATUS_PRESETS.offline.headline, STATUS_PRESETS.offline.message, `SOOP (${liveConfig.soopBjId})`);
+            }
+            return;
+        }
+    }
+
+    applyLiveCardUI(
+        liveConfig.status || "preparing",
+        liveConfig.headline,
+        liveConfig.message,
+        liveConfig.soopBjId ? `SOOP ID: ${liveConfig.soopBjId}` : "",
+        { title: liveConfig.message || liveConfig.headline }
+    );
+}
+
+document.getElementById("editLiveButton").addEventListener("click", () => {
+    if (!isAdmin) return;
+    document.getElementById("liveModeInput").value = liveConfig.mode || "manual";
+    document.getElementById("liveStatusInput").value = liveConfig.status || "preparing";
+    document.getElementById("liveHeadlineInput").value = liveConfig.headline || "";
+    document.getElementById("liveMessageInput").value = liveConfig.message || "";
+    document.getElementById("liveSoopIdInput").value = liveConfig.soopBjId || "";
+    document.getElementById("liveStationUrlInput").value = liveConfig.stationUrl || "https://www.sooplive.co.kr/";
+    document.getElementById("livePreviewUrlInput").value = liveConfig.previewUrl || "";
+    document.getElementById("liveModal").hidden = false;
+});
+
+document.getElementById("closeLiveModal").addEventListener("click", () => {
+    document.getElementById("liveModal").hidden = true;
+});
+
+document.getElementById("liveStatusInput").addEventListener("change", (event) => {
+    const preset = STATUS_PRESETS[event.target.value];
+    if (preset) {
+        document.getElementById("liveHeadlineInput").value = preset.headline;
+        document.getElementById("liveMessageInput").value = preset.message;
+    }
+});
+
+document.getElementById("liveForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!isAdmin) return;
+
+    const status = document.getElementById("liveStatusInput").value;
+    const preset = STATUS_PRESETS[status] || STATUS_PRESETS.preparing;
+
+    liveConfig = {
+        mode: document.getElementById("liveModeInput").value,
+        status,
+        headline: document.getElementById("liveHeadlineInput").value.trim() || preset.headline,
+        message: document.getElementById("liveMessageInput").value.trim() || preset.message,
+        soopBjId: document.getElementById("liveSoopIdInput").value.trim(),
+        stationUrl: document.getElementById("liveStationUrlInput").value.trim() || "https://www.sooplive.co.kr/",
+        previewUrl: document.getElementById("livePreviewUrlInput").value.trim()
+    };
+
+    saveLocal(LIVE_KEY, liveConfig);
+
+    if (isSupabaseConnected && supabaseClient) {
+        const payload = {
+            id: 1,
+            mode: liveConfig.mode,
+            status: liveConfig.status,
+            headline: liveConfig.headline,
+            message: liveConfig.message,
+            soop_bj_id: liveConfig.soopBjId,
+            station_url: liveConfig.stationUrl,
+            preview_url: liveConfig.previewUrl,
+            updated_at: new Date().toISOString()
+        };
+        const { error } = await supabaseClient.from("broadcast_status").upsert(payload, { onConflict: "id" });
+        if (error) {
+            delete payload.preview_url;
+            await supabaseClient.from("broadcast_status").upsert(payload, { onConflict: "id" });
+        }
+    }
+
+    document.getElementById("liveModal").hidden = true;
+    await refreshLiveStatus();
+    showToast("실시간 방송 현황이 저장되었습니다.");
+});
+
+/* ==============================
+   12. 페이지 이동
+============================== */
+
+const pages = {
+    home: document.getElementById("homePage"),
+    schedule: document.getElementById("schedulePage"),
+    apply: document.getElementById("applyPage"),
+    notice: document.getElementById("noticePage")
+};
+
+function showPage(pageName) {
+    if (!pages[pageName]) return;
+    Object.entries(pages).forEach(([name, element]) => {
+        element.hidden = name !== pageName;
+    });
+
+    document.querySelectorAll("[data-page]").forEach((link) => {
+        link.classList.toggle("active", link.dataset.page === pageName);
+    });
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+document.querySelectorAll("[data-page]").forEach((element) => {
+    element.addEventListener("click", (event) => {
+        event.preventDefault();
+        showPage(element.dataset.page);
+    });
+});
+
+/* ==============================
+   13. 신청란 (등록, 관리자 목록 & 주제별 랜덤 뽑기)
+============================== */
+
+let applicationCategoryFilter = "all";
+const drawnApplicationIds = new Set();
+let pickedApplicationId = null;
+let randomRollTimer = null;
+
+function getFilteredApplications() {
+    if (applicationCategoryFilter === "all") return applications;
+    return applications.filter((app) => (app.category || "소통") === applicationCategoryFilter);
+}
+
+function getAppIdentifier(app, fallbackIndex) {
+    return app.id ?? `${app.name}_${app.title}_${fallbackIndex}`;
+}
+
+function updateApplicationCategoryButtons() {
+    const pageGroup = document.getElementById("applicationCategoryGroup");
+    const modalGroup = document.getElementById("modalCategoryGroup");
+
+    const categoryNames = ["all", "소통", "게임", "노래", "컨텐츠", "응원"];
+    const baseLabels = {
+        all: "전체",
+        소통: "소통",
+        게임: "게임",
+        노래: "노래",
+        컨텐츠: "컨텐츠",
+        응원: "응원"
+    };
+
+    categoryNames.forEach((cat) => {
+        const count = cat === "all"
+            ? applications.length
+            : applications.filter((a) => (a.category || "소통") === cat).length;
+
+        const pageBtn = pageGroup?.querySelector(`[data-app-category="${cat}"]`);
+        if (pageBtn) {
+            pageBtn.textContent = `${baseLabels[cat]} (${count})`;
+            pageBtn.classList.toggle("active", applicationCategoryFilter === cat);
+        }
+
+        const modalBtn = modalGroup?.querySelector(`[data-draw-category="${cat}"]`);
+        if (modalBtn) {
+            modalBtn.textContent = `${baseLabels[cat]} (${count})`;
+            modalBtn.classList.toggle("active", applicationCategoryFilter === cat);
+        }
+    });
+
+    updateDrawPoolStatus();
+}
+
+function getAvailableDrawPool() {
+    const filtered = getFilteredApplications();
+    const excludeDrawn = document.getElementById("excludeDrawnCheckbox")?.checked;
+    if (!excludeDrawn) return filtered;
+    return filtered.filter((app) => {
+        const idx = applications.indexOf(app);
+        return !drawnApplicationIds.has(getAppIdentifier(app, idx));
+    });
+}
+
+function updateDrawPoolStatus() {
+    const statusEl = document.getElementById("drawPoolStatusText");
+    if (!statusEl) return;
+    const total = getFilteredApplications().length;
+    const available = getAvailableDrawPool().length;
+    const topicLabel = applicationCategoryFilter === "all" ? "전체" : applicationCategoryFilter;
+    statusEl.textContent = `[${topicLabel}] 추첨 가능: ${available}건 / 전체 ${total}건`;
+}
+
+function updateResetDrawnButton() {
+    const resetBtn = document.getElementById("resetDrawnPoolButton");
+    if (!resetBtn) return;
+    resetBtn.hidden = drawnApplicationIds.size === 0;
+}
+
+function showDrawIdleState() {
+    const idleBox = document.getElementById("randomDrawIdleBox");
+    const resultBox = document.getElementById("randomPickResultBox");
+    const pickBtn = document.getElementById("randomPickButton");
+    const deleteBtn = document.getElementById("deletePickedButton");
+    if (idleBox) idleBox.hidden = false;
+    if (resultBox) resultBox.hidden = true;
+    if (pickBtn) {
+        pickBtn.disabled = false;
+        pickBtn.textContent = "🎲 뽑기 시작!";
+    }
+    if (deleteBtn) deleteBtn.hidden = true;
+}
+
+function showPickedResult(app, isRolling = false) {
+    const idleBox = document.getElementById("randomDrawIdleBox");
+    const box = document.getElementById("randomPickResultBox");
+    if (!box || !app) return;
+
+    if (idleBox) idleBox.hidden = true;
+    box.hidden = false;
+    box.classList.toggle("is-rolling", isRolling);
+
+    const badgeLabel = document.getElementById("randomPickBadgeLabel");
+    if (badgeLabel) {
+        badgeLabel.textContent = isRolling ? "🎲 두근두근 추첨 중..." : "✨ 랜덤 뽑기 당첨!";
+    }
+
+    document.getElementById("pickedCategoryBadge").textContent = app.category || "소통";
+    document.getElementById("pickedAuthorDate").textContent = `${app.name} · ${app.date}`;
+    document.getElementById("pickedTitle").textContent = app.title;
+    document.getElementById("pickedContent").textContent = app.content;
+
+    const pickBtn = document.getElementById("randomPickButton");
+    const deleteBtn = document.getElementById("deletePickedButton");
+    if (pickBtn) {
+        pickBtn.disabled = isRolling;
+        pickBtn.textContent = isRolling ? "추첨 중..." : "🎲 다시 뽑기";
+    }
+    if (deleteBtn) {
+        deleteBtn.hidden = isRolling;
+        deleteBtn.disabled = isRolling;
+    }
+}
+
+async function deleteApplicationItem(targetApp, fallbackIndex) {
+    if (!isAdmin) return;
+    if (!confirm("이 신청 내역을 삭제할까요?")) return;
+
+    const targetId = getAppIdentifier(targetApp, fallbackIndex);
+    if (isSupabaseConnected && supabaseClient && targetApp.id) {
+        await supabaseClient.from("applications").delete().eq("id", targetApp.id);
+    }
+
+    const idx = applications.findIndex((item, i) => getAppIdentifier(item, i) === targetId);
+    if (idx !== -1) {
+        applications.splice(idx, 1);
+    }
+
+    drawnApplicationIds.delete(targetId);
+    if (pickedApplicationId === targetId) {
+        pickedApplicationId = null;
+        showDrawIdleState();
+    }
+
+    saveLocal(APPLY_KEY, applications);
+    renderApplications();
+    showToast("신청 내역이 삭제되었습니다.");
+}
+
+function openRandomDrawModal() {
+    if (!isAdmin) {
+        showToast("관리자 로그인 후 랜덤 뽑기를 사용할 수 있습니다.");
+        return;
+    }
+    updateApplicationCategoryButtons();
+    updateResetDrawnButton();
+
+    if (pickedApplicationId) {
+        const idx = applications.findIndex((item, i) => getAppIdentifier(item, i) === pickedApplicationId);
+        if (idx !== -1) {
+            showPickedResult(applications[idx], false);
+        } else {
+            pickedApplicationId = null;
+            showDrawIdleState();
+        }
+    } else {
+        showDrawIdleState();
+    }
+
+    document.getElementById("randomDrawModal").hidden = false;
+}
+
+function closeRandomDrawModal() {
+    if (randomRollTimer) {
+        clearInterval(randomRollTimer);
+        randomRollTimer = null;
+    }
+    document.getElementById("randomDrawModal").hidden = true;
+}
+
+function pickRandomApplication() {
+    if (!isAdmin) {
+        showToast("관리자 로그인 후 랜덤 뽑기를 사용할 수 있습니다.");
+        return;
+    }
+
+    const filtered = getFilteredApplications();
+    if (filtered.length === 0) {
+        showToast("선택한 주제에 접수된 신청이 없어요.");
+        return;
+    }
+
+    const excludeDrawn = document.getElementById("excludeDrawnCheckbox")?.checked;
+    const pool = getAvailableDrawPool();
+
+    if (pool.length === 0) {
+        showToast("이 주제의 신청을 모두 뽑았어요! '기록 초기화'를 눌러 주세요.");
+        updateResetDrawnButton();
+        return;
+    }
+
+    if (randomRollTimer) {
+        clearInterval(randomRollTimer);
+        randomRollTimer = null;
+    }
+
+    const winner = pool[Math.floor(Math.random() * pool.length)];
+    const winnerId = getAppIdentifier(winner, applications.indexOf(winner));
+
+    const finalizePick = () => {
+        pickedApplicationId = winnerId;
+        if (excludeDrawn) {
+            drawnApplicationIds.add(winnerId);
+        }
+        updateResetDrawnButton();
+        updateDrawPoolStatus();
+        showPickedResult(winner, false);
+        renderApplications();
+        showToast(`🎉 [${winner.category || "소통"}] "${winner.title}" 당첨!`);
+    };
+
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduceMotion || pool.length <= 1) {
+        finalizePick();
+        return;
+    }
+
+    let step = 0;
+    const totalSteps = 8;
+    randomRollTimer = setInterval(() => {
+        const preview = pool[Math.floor(Math.random() * pool.length)];
+        showPickedResult(preview, true);
+        step += 1;
+        if (step >= totalSteps) {
+            clearInterval(randomRollTimer);
+            randomRollTimer = null;
+            finalizePick();
+        }
+    }, 75);
+}
+
+function renderApplications() {
+    const container = document.getElementById("applicationList");
+    const badge = document.getElementById("applicationCountBadge");
+    if (!container || !badge) return;
+
+    badge.textContent = `${applications.length}건`;
+    updateApplicationCategoryButtons();
+    updateResetDrawnButton();
+    container.innerHTML = "";
+
+    if (!isAdmin) return;
+
+    const filtered = getFilteredApplications();
+
+    if (filtered.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.textContent = applicationCategoryFilter === "all"
+            ? "아직 접수된 신청이 없습니다."
+            : `'${applicationCategoryFilter}' 주제에 접수된 신청이 없습니다.`;
+        container.appendChild(empty);
+        return;
+    }
+
+    filtered.forEach((app) => {
+        const originalIndex = applications.indexOf(app);
+        const appId = getAppIdentifier(app, originalIndex);
+
+        const item = document.createElement("div");
+        item.className = "management-item";
+        if (pickedApplicationId === appId) {
+            item.classList.add("is-picked");
+        }
+
+        const info = document.createElement("div");
+        info.className = "management-item-info";
+        info.style.flexDirection = "column";
+        info.style.alignItems = "flex-start";
+        info.style.gap = "4px";
+
+        const topLine = document.createElement("div");
+        topLine.style.display = "flex";
+        topLine.style.gap = "8px";
+        topLine.style.alignItems = "center";
+        topLine.style.flexWrap = "wrap";
+
+        const catBadge = document.createElement("span");
+        catBadge.className = "notice-pin-tag";
+        catBadge.textContent = app.category || "소통";
+
+        const titleEl = document.createElement("strong");
+        titleEl.textContent = app.title;
+
+        const metaEl = document.createElement("span");
+        metaEl.style.fontSize = "12px";
+        metaEl.style.color = "#d6c4f2";
+        metaEl.textContent = `${app.name} · ${app.date}`;
+
+        topLine.append(catBadge, titleEl, metaEl);
+
+        if (drawnApplicationIds.has(appId)) {
+            const drawnTag = document.createElement("span");
+            drawnTag.className = "status-badge";
+            drawnTag.textContent = pickedApplicationId === appId ? "당첨!" : "뽑힘";
+            topLine.appendChild(drawnTag);
+        }
+
+        const bodyEl = document.createElement("div");
+        bodyEl.style.fontSize = "13px";
+        bodyEl.style.color = "#efe6ff";
+        bodyEl.style.whiteSpace = "pre-wrap";
+        bodyEl.textContent = app.content;
+
+        info.append(topLine, bodyEl);
+
+        const actions = document.createElement("div");
+        actions.className = "management-item-actions";
+
+        const delBtn = document.createElement("button");
+        delBtn.className = "delete-button small-btn";
+        delBtn.type = "button";
+        delBtn.textContent = "삭제";
+        delBtn.addEventListener("click", () => deleteApplicationItem(app, originalIndex));
+
+        actions.appendChild(delBtn);
+        item.append(info, actions);
+        container.appendChild(item);
+    });
+}
+
+document.getElementById("applicationCategoryGroup").addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-app-category]");
+    if (!btn) return;
+    applicationCategoryFilter = btn.dataset.appCategory;
+    renderApplications();
+});
+
+document.getElementById("modalCategoryGroup").addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-draw-category]");
+    if (!btn) return;
+    applicationCategoryFilter = btn.dataset.drawCategory;
+    renderApplications();
+});
+
+document.getElementById("excludeDrawnCheckbox").addEventListener("change", () => {
+    updateDrawPoolStatus();
+});
+
+document.getElementById("openRandomDrawModalBtn").addEventListener("click", openRandomDrawModal);
+document.getElementById("closeRandomDrawModal").addEventListener("click", closeRandomDrawModal);
+document.getElementById("closeRandomDrawConfirm").addEventListener("click", closeRandomDrawModal);
+
+document.getElementById("randomPickButton").addEventListener("click", pickRandomApplication);
+
+document.getElementById("resetDrawnPoolButton").addEventListener("click", () => {
+    drawnApplicationIds.clear();
+    pickedApplicationId = null;
+    showDrawIdleState();
+    renderApplications();
+    showToast("뽑기 기록이 초기화되었습니다.");
+});
+
+document.getElementById("deletePickedButton").addEventListener("click", async () => {
+    if (!pickedApplicationId) return;
+    const idx = applications.findIndex((item, i) => getAppIdentifier(item, i) === pickedApplicationId);
+    if (idx === -1) return;
+    await deleteApplicationItem(applications[idx], idx);
+});
+
+document.getElementById("applyForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const name = document.getElementById("applyName").value.trim();
+    const category = document.getElementById("applyCategory").value;
+    const title = document.getElementById("applyTitle").value.trim();
+    const content = document.getElementById("applyContent").value.trim();
+    const resultEl = document.getElementById("applyResult");
+
+    if (!name || !title || !content) return;
+
+    const newApp = {
+        id: Date.now(),
+        name,
+        category,
+        title,
+        content,
+        date: new Date().toLocaleString("ko-KR")
+    };
+
+    if (isSupabaseConnected && supabaseClient) {
+        const { error } = await supabaseClient.from("applications").insert({
+            name,
+            category,
+            title,
+            content
+        });
+        if (error) {
+            console.error("Supabase 신청 저장 오류:", error);
+            showToast("서버 저장 중 오류가 발생했습니다.");
+            return;
+        }
+        resultEl.textContent = "신청 내용이 정상적으로 접수되었습니다! ♡";
+        if (isAdmin) await fetchApplicationsFromSupabase();
+    } else {
+        applications.unshift(newApp);
+        saveLocal(APPLY_KEY, applications);
+        renderApplications();
+        resultEl.textContent = "신청 내용이 이 브라우저에 저장되었습니다. ♡";
+    }
+
+    showToast("신청이 접수되었습니다! ♡");
+    event.target.reset();
+});
+
+/* ==============================
+   14. 모달 닫기 공통 처리 (배경 클릭 & ESC)
+============================== */
+
+document.querySelectorAll(".modal").forEach((modalEl) => {
+    modalEl.addEventListener("click", (event) => {
+        if (event.target === modalEl) {
+            if (modalEl.id === "randomDrawModal") {
+                closeRandomDrawModal();
+            } else {
+                modalEl.hidden = true;
+            }
+        }
+    });
+});
+
+document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+        closeRandomDrawModal();
+        document.querySelectorAll(".modal").forEach((modalEl) => {
+            modalEl.hidden = true;
+        });
+    }
+});
+
+/* ==============================
+   15. 초기 실행
+============================== */
+
+renderAllSchedules();
+renderNotices();
+showPage("home");
+initDataLayer();
