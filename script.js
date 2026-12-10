@@ -5,6 +5,9 @@
 const STORAGE_KEY = "jerrychu_schedules";
 const NOTICE_KEY = "jerrychu_notices";
 const APPLY_KEY = "jerrychu_applications";
+const INQUIRY_KEY = "jerrychu_inquiries";
+const FANART_KEY = "jerrychu_fanarts";
+const FANART_LIKED_KEY = "jerrychu_fanart_liked";
 const LIVE_KEY = "jerrychu_live_status";
 const LOCAL_ADMIN_SESSION_KEY = "jerrychu_local_admin_session";
 
@@ -96,9 +99,33 @@ const defaultLiveConfig = {
     previewUrl: ""
 };
 
+const defaultFanarts = [
+    {
+        id: 1,
+        author: "제리츄 팬덤",
+        title: "구름 베개 위 포근한 제리츄 ♡",
+        imageUrl: "assets/jerrychu-character.png",
+        note: "몽환적인 보라빛 구름 위에서 잠든 제리츄 마스코트입니다!",
+        likes: 12,
+        date: "12.01"
+    },
+    {
+        id: 2,
+        author: "제리츄 스튜디오",
+        title: "별빛 아래 제리츄",
+        imageUrl: "assets/79121791738145771.png",
+        note: "언제나, 제리츄와 함께해요! ♡",
+        likes: 18,
+        date: "12.01"
+    }
+];
+
 let schedules = loadData(STORAGE_KEY, { ...defaultSchedules });
 let notices = normalizeNotices(loadData(NOTICE_KEY, defaultNotices));
 let applications = loadData(APPLY_KEY, []);
+let inquiries = loadData(INQUIRY_KEY, []);
+let fanarts = loadData(FANART_KEY, defaultFanarts);
+let likedFanartIds = new Set(loadData(FANART_LIKED_KEY, []));
 let liveConfig = { ...defaultLiveConfig, ...loadData(LIVE_KEY, {}) };
 
 /* ==============================
@@ -266,6 +293,7 @@ function applySessionState(session) {
     updateAuthUI();
     if (isAdmin && isSupabaseConnected) {
         fetchApplicationsFromSupabase();
+        fetchInquiriesFromSupabase();
     }
 }
 
@@ -278,10 +306,11 @@ async function fetchAllFromSupabase() {
     if (!supabaseClient) return;
 
     try {
-        const [schedRes, noticeRes, liveRes] = await Promise.all([
+        const [schedRes, noticeRes, liveRes, fanartRes] = await Promise.all([
             supabaseClient.from("schedules").select("*"),
             supabaseClient.from("notices").select("*").order("is_pinned", { ascending: false }).order("created_at", { ascending: false }),
-            supabaseClient.from("broadcast_status").select("*").eq("id", 1).maybeSingle()
+            supabaseClient.from("broadcast_status").select("*").eq("id", 1).maybeSingle(),
+            supabaseClient.from("fanarts").select("*").order("created_at", { ascending: false })
         ]);
 
         if (!schedRes.error && Array.isArray(schedRes.data) && schedRes.data.length > 0) {
@@ -311,11 +340,45 @@ async function fetchAllFromSupabase() {
             saveLocal(LIVE_KEY, liveConfig);
         }
 
+        if (!fanartRes.error && Array.isArray(fanartRes.data) && fanartRes.data.length > 0) {
+            fanarts = fanartRes.data.map((row) => ({
+                id: row.id,
+                author: row.author,
+                title: row.title,
+                imageUrl: row.image_url,
+                note: row.note || "",
+                likes: row.likes || 0,
+                date: row.display_date || formatShortDate(new Date(row.created_at))
+            }));
+            saveLocal(FANART_KEY, fanarts);
+        }
+
         if (isAdmin) {
             await fetchApplicationsFromSupabase();
+            await fetchInquiriesFromSupabase();
         }
     } catch (error) {
         console.error("Supabase 데이터 조회 오류:", error);
+    }
+}
+
+async function fetchInquiriesFromSupabase() {
+    if (!supabaseClient || !isAdmin) return;
+    const { data, error } = await supabaseClient
+        .from("inquiries")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+    if (!error && Array.isArray(data)) {
+        inquiries = data.map((row) => ({
+            id: row.id,
+            name: row.name,
+            contact: row.contact || "",
+            title: row.title,
+            content: row.content,
+            date: new Date(row.created_at).toLocaleString("ko-KR")
+        }));
+        renderInquiries();
     }
 }
 
@@ -400,6 +463,8 @@ function updateAuthUI() {
     renderScheduleManagement();
     renderNotices();
     renderApplications();
+    renderInquiries();
+    renderFanarts();
 }
 
 function openAdminModal() {
@@ -1393,6 +1458,7 @@ const pages = {
     home: document.getElementById("homePage"),
     schedule: document.getElementById("schedulePage"),
     apply: document.getElementById("applyPage"),
+    fanart: document.getElementById("fanartPage"),
     notice: document.getElementById("noticePage")
 };
 
@@ -1831,6 +1897,455 @@ document.getElementById("applyForm").addEventListener("submit", async (event) =>
 });
 
 /* ==============================
+   13-2. 문의하기 창 (등록 & 관리자 문의함)
+============================== */
+
+function setInquiryTab(tab) {
+    const writePanel = document.getElementById("inquiryWritePanel");
+    const listPanel = document.getElementById("inquiryListPanel");
+    const writeBtn = document.getElementById("inquiryTabWriteBtn");
+    const listBtn = document.getElementById("inquiryTabListBtn");
+    if (!writePanel || !listPanel) return;
+
+    const showList = tab === "list" && isAdmin;
+    writePanel.hidden = showList;
+    listPanel.hidden = !showList;
+    if (writeBtn) writeBtn.classList.toggle("active", !showList);
+    if (listBtn) listBtn.classList.toggle("active", showList);
+}
+
+function renderInquiries() {
+    const container = document.getElementById("inquiryList");
+    const badge = document.getElementById("inquiryCountBadge");
+    if (!container || !badge) return;
+
+    badge.textContent = String(inquiries.length);
+    container.innerHTML = "";
+
+    if (!isAdmin) {
+        setInquiryTab("write");
+        return;
+    }
+
+    if (inquiries.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.textContent = "아직 접수된 문의가 없습니다.";
+        container.appendChild(empty);
+        return;
+    }
+
+    inquiries.forEach((inq, index) => {
+        const item = document.createElement("div");
+        item.className = "management-item";
+
+        const info = document.createElement("div");
+        info.className = "management-item-info";
+        info.style.flexDirection = "column";
+        info.style.alignItems = "flex-start";
+        info.style.gap = "4px";
+
+        const topLine = document.createElement("div");
+        topLine.style.display = "flex";
+        topLine.style.gap = "8px";
+        topLine.style.alignItems = "center";
+        topLine.style.flexWrap = "wrap";
+
+        const titleEl = document.createElement("strong");
+        titleEl.textContent = inq.title;
+
+        const metaEl = document.createElement("span");
+        metaEl.style.fontSize = "12px";
+        metaEl.style.color = "#d6c4f2";
+        metaEl.textContent = inq.contact
+            ? `${inq.name} (${inq.contact}) · ${inq.date}`
+            : `${inq.name} · ${inq.date}`;
+
+        topLine.append(titleEl, metaEl);
+
+        const bodyEl = document.createElement("div");
+        bodyEl.style.fontSize = "13px";
+        bodyEl.style.color = "#efe6ff";
+        bodyEl.style.whiteSpace = "pre-wrap";
+        bodyEl.textContent = inq.content;
+
+        info.append(topLine, bodyEl);
+
+        const actions = document.createElement("div");
+        actions.className = "management-item-actions";
+
+        const delBtn = document.createElement("button");
+        delBtn.className = "delete-button small-btn";
+        delBtn.type = "button";
+        delBtn.textContent = "삭제";
+        delBtn.addEventListener("click", async () => {
+            if (!confirm("이 문의 내역을 삭제할까요?")) return;
+            if (isSupabaseConnected && supabaseClient && inq.id) {
+                await supabaseClient.from("inquiries").delete().eq("id", inq.id);
+            }
+            inquiries.splice(index, 1);
+            saveLocal(INQUIRY_KEY, inquiries);
+            renderInquiries();
+            showToast("문의 내역이 삭제되었습니다.");
+        });
+
+        actions.appendChild(delBtn);
+        item.append(info, actions);
+        container.appendChild(item);
+    });
+}
+
+function openInquiryModal() {
+    const resultEl = document.getElementById("inquiryResult");
+    if (resultEl) resultEl.textContent = "";
+    setInquiryTab("write");
+    renderInquiries();
+    document.getElementById("inquiryModal").hidden = false;
+}
+
+function closeInquiryModal() {
+    document.getElementById("inquiryModal").hidden = true;
+}
+
+document.getElementById("openInquiryModalBtn").addEventListener("click", openInquiryModal);
+document.getElementById("closeInquiryModal").addEventListener("click", closeInquiryModal);
+document.getElementById("closeInquiryCancel").addEventListener("click", closeInquiryModal);
+document.getElementById("inquiryTabWriteBtn").addEventListener("click", () => setInquiryTab("write"));
+document.getElementById("inquiryTabListBtn").addEventListener("click", () => setInquiryTab("list"));
+
+document.getElementById("inquiryForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const name = document.getElementById("inquiryName").value.trim();
+    const contact = document.getElementById("inquiryContact").value.trim();
+    const title = document.getElementById("inquiryTitle").value.trim();
+    const content = document.getElementById("inquiryContent").value.trim();
+    const resultEl = document.getElementById("inquiryResult");
+
+    if (!name || !title || !content) return;
+
+    const newInquiry = {
+        id: Date.now(),
+        name,
+        contact,
+        title,
+        content,
+        date: new Date().toLocaleString("ko-KR")
+    };
+
+    if (isSupabaseConnected && supabaseClient) {
+        const { error } = await supabaseClient.from("inquiries").insert({
+            name,
+            contact,
+            title,
+            content
+        });
+        if (error) {
+            console.error("Supabase 문의 저장 오류:", error);
+            showToast("서버 저장 중 오류가 발생했습니다.");
+            return;
+        }
+        resultEl.textContent = "문의가 정상적으로 접수되었습니다! ♡";
+        if (isAdmin) await fetchInquiriesFromSupabase();
+    } else {
+        inquiries.unshift(newInquiry);
+        saveLocal(INQUIRY_KEY, inquiries);
+        renderInquiries();
+        resultEl.textContent = "문의가 이 브라우저에 저장되었습니다. ♡";
+    }
+
+    showToast("문의가 접수되었습니다! ♡");
+    event.target.reset();
+});
+
+/* ==============================
+   13-3. 팬아트 갤러리 & 업로드 창
+============================== */
+
+let pendingFanartDataUrl = "";
+let activeFanartDetailId = null;
+
+function toggleFanartLike(fanart) {
+    const id = fanart.id;
+    const alreadyLiked = likedFanartIds.has(id);
+    if (alreadyLiked) {
+        likedFanartIds.delete(id);
+        fanart.likes = Math.max(0, (fanart.likes || 0) - 1);
+    } else {
+        likedFanartIds.add(id);
+        fanart.likes = (fanart.likes || 0) + 1;
+    }
+
+    saveLocal(FANART_LIKED_KEY, [...likedFanartIds]);
+    saveLocal(FANART_KEY, fanarts);
+
+    if (isSupabaseConnected && supabaseClient && typeof id === "number") {
+        supabaseClient.from("fanarts").update({ likes: fanart.likes }).eq("id", id).then(() => {});
+    }
+
+    renderFanarts();
+    if (activeFanartDetailId === id) {
+        updateFanartDetailLikeButton(fanart);
+    }
+}
+
+function updateFanartDetailLikeButton(fanart) {
+    const likeBtn = document.getElementById("fanartDetailLikeBtn");
+    if (!likeBtn || !fanart) return;
+    const liked = likedFanartIds.has(fanart.id);
+    likeBtn.textContent = `${liked ? "♥" : "♡"} 좋아요 ${fanart.likes || 0}`;
+    likeBtn.classList.toggle("liked", liked);
+}
+
+async function deleteFanartItem(fanart) {
+    if (!isAdmin) return;
+    if (!confirm("이 팬아트를 삭제할까요?")) return;
+
+    if (isSupabaseConnected && supabaseClient && typeof fanart.id === "number") {
+        await supabaseClient.from("fanarts").delete().eq("id", fanart.id);
+    }
+
+    fanarts = fanarts.filter((item) => item.id !== fanart.id);
+    likedFanartIds.delete(fanart.id);
+    saveLocal(FANART_KEY, fanarts);
+    saveLocal(FANART_LIKED_KEY, [...likedFanartIds]);
+
+    if (activeFanartDetailId === fanart.id) {
+        closeFanartDetailModal();
+    }
+    renderFanarts();
+    showToast("팬아트가 삭제되었습니다.");
+}
+
+function renderFanarts() {
+    const grid = document.getElementById("fanartGrid");
+    const badge = document.getElementById("fanartCountBadge");
+    if (!grid || !badge) return;
+
+    badge.textContent = `${fanarts.length}작품`;
+    grid.innerHTML = "";
+
+    if (fanarts.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.style.gridColumn = "1 / -1";
+        empty.textContent = "아직 등록된 팬아트가 없어요. 첫 번째 팬아트를 올려주세요! ♡";
+        grid.appendChild(empty);
+        return;
+    }
+
+    fanarts.forEach((fanart) => {
+        const card = document.createElement("article");
+        card.className = "fanart-card";
+
+        const thumbWrap = document.createElement("div");
+        thumbWrap.className = "fanart-thumb-wrap";
+        thumbWrap.addEventListener("click", () => openFanartDetailModal(fanart));
+
+        const img = document.createElement("img");
+        img.src = fanart.imageUrl;
+        img.alt = `${fanart.title} - ${fanart.author}`;
+        img.loading = "lazy";
+        thumbWrap.appendChild(img);
+
+        const body = document.createElement("div");
+        body.className = "fanart-card-body";
+
+        const titleEl = document.createElement("h3");
+        titleEl.className = "fanart-card-title";
+        titleEl.textContent = fanart.title;
+        titleEl.addEventListener("click", () => openFanartDetailModal(fanart));
+
+        const footer = document.createElement("div");
+        footer.className = "fanart-card-footer";
+
+        const authorEl = document.createElement("span");
+        authorEl.className = "fanart-card-author";
+        authorEl.textContent = `${fanart.author} · ${fanart.date || ""}`;
+
+        const actions = document.createElement("div");
+        actions.className = "fanart-card-actions";
+
+        const likeBtn = document.createElement("button");
+        likeBtn.type = "button";
+        likeBtn.className = "fanart-like-btn";
+        const liked = likedFanartIds.has(fanart.id);
+        likeBtn.classList.toggle("liked", liked);
+        likeBtn.textContent = `${liked ? "♥" : "♡"} ${fanart.likes || 0}`;
+        likeBtn.addEventListener("click", () => toggleFanartLike(fanart));
+        actions.appendChild(likeBtn);
+
+        if (isAdmin) {
+            const delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.className = "delete-button small-btn";
+            delBtn.textContent = "삭제";
+            delBtn.addEventListener("click", () => deleteFanartItem(fanart));
+            actions.appendChild(delBtn);
+        }
+
+        footer.append(authorEl, actions);
+        body.append(titleEl, footer);
+        card.append(thumbWrap, body);
+        grid.appendChild(card);
+    });
+}
+
+function compressImageFile(file, maxDimension = 1200) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+                let { width, height } = img;
+                if (width > maxDimension || height > maxDimension) {
+                    const ratio = Math.min(maxDimension / width, maxDimension / height);
+                    width = Math.round(width * ratio);
+                    height = Math.round(height * ratio);
+                }
+                const canvas = document.createElement("canvas");
+                canvas.width = width;
+                canvas.height = height;
+                const ctx = canvas.getContext("2d");
+                ctx.drawImage(img, 0, 0, width, height);
+                resolve(canvas.toDataURL("image/jpeg", 0.85));
+            };
+            img.onerror = reject;
+            img.src = reader.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+    });
+}
+
+function updateFanartUploadPreview(src) {
+    const box = document.getElementById("fanartPreviewBox");
+    const img = document.getElementById("fanartPreviewImg");
+    if (!box || !img) return;
+    if (src) {
+        img.src = src;
+        box.hidden = false;
+    } else {
+        img.src = "";
+        box.hidden = true;
+    }
+}
+
+function openFanartUploadModal() {
+    pendingFanartDataUrl = "";
+    document.getElementById("fanartForm").reset();
+    updateFanartUploadPreview("");
+    document.getElementById("fanartUploadModal").hidden = false;
+}
+
+function closeFanartUploadModal() {
+    document.getElementById("fanartUploadModal").hidden = true;
+}
+
+function openFanartDetailModal(fanart) {
+    activeFanartDetailId = fanart.id;
+    document.getElementById("fanartDetailTitle").textContent = fanart.title;
+    const img = document.getElementById("fanartDetailImg");
+    img.src = fanart.imageUrl;
+    img.alt = fanart.title;
+    document.getElementById("fanartDetailMeta").textContent = `작가: ${fanart.author} · ${fanart.date || ""}`;
+    document.getElementById("fanartDetailNote").textContent = fanart.note || "작성된 한마디가 없습니다.";
+    updateFanartDetailLikeButton(fanart);
+    document.getElementById("fanartDetailDeleteBtn").hidden = !isAdmin;
+    document.getElementById("fanartDetailModal").hidden = false;
+}
+
+function closeFanartDetailModal() {
+    activeFanartDetailId = null;
+    document.getElementById("fanartDetailModal").hidden = true;
+}
+
+document.getElementById("openFanartUploadBtn").addEventListener("click", openFanartUploadModal);
+document.getElementById("closeFanartUploadModal").addEventListener("click", closeFanartUploadModal);
+document.getElementById("cancelFanartUploadBtn").addEventListener("click", closeFanartUploadModal);
+document.getElementById("closeFanartDetailModal").addEventListener("click", closeFanartDetailModal);
+document.getElementById("closeFanartDetailConfirm").addEventListener("click", closeFanartDetailModal);
+
+document.getElementById("fanartDetailLikeBtn").addEventListener("click", () => {
+    const fanart = fanarts.find((item) => item.id === activeFanartDetailId);
+    if (fanart) toggleFanartLike(fanart);
+});
+
+document.getElementById("fanartDetailDeleteBtn").addEventListener("click", () => {
+    const fanart = fanarts.find((item) => item.id === activeFanartDetailId);
+    if (fanart) deleteFanartItem(fanart);
+});
+
+document.getElementById("fanartFileInput").addEventListener("change", async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+        showToast("이미지 파일만 업로드할 수 있습니다.");
+        return;
+    }
+    try {
+        pendingFanartDataUrl = await compressImageFile(file);
+        updateFanartUploadPreview(pendingFanartDataUrl);
+    } catch {
+        showToast("이미지를 불러오는 중 오류가 발생했습니다.");
+    }
+});
+
+document.getElementById("fanartUrlInput").addEventListener("input", (event) => {
+    const url = event.target.value.trim();
+    if (!pendingFanartDataUrl) {
+        updateFanartUploadPreview(url);
+    }
+});
+
+document.getElementById("fanartForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const author = document.getElementById("fanartAuthor").value.trim();
+    const title = document.getElementById("fanartTitle").value.trim();
+    const urlInput = document.getElementById("fanartUrlInput").value.trim();
+    const note = document.getElementById("fanartNote").value.trim();
+    const imageUrl = pendingFanartDataUrl || urlInput;
+
+    if (!author || !title) return;
+    if (!imageUrl) {
+        showToast("이미지 파일을 선택하거나 이미지 URL을 입력해 주세요.");
+        return;
+    }
+
+    const displayDate = formatShortDate(today);
+    let newId = Date.now();
+
+    if (isSupabaseConnected && supabaseClient) {
+        const { data, error } = await supabaseClient
+            .from("fanarts")
+            .insert({ author, title, image_url: imageUrl, note, display_date: displayDate, likes: 0 })
+            .select()
+            .single();
+        if (error) {
+            console.error("Supabase 팬아트 등록 오류:", error);
+            showToast("서버 저장 중 오류가 발생했습니다.");
+            return;
+        }
+        if (data) newId = data.id;
+    }
+
+    fanarts.unshift({
+        id: newId,
+        author,
+        title,
+        imageUrl,
+        note,
+        likes: 0,
+        date: displayDate
+    });
+
+    saveLocal(FANART_KEY, fanarts);
+    renderFanarts();
+    closeFanartUploadModal();
+    showToast("팬아트가 등록되었습니다! ♡");
+});
+
+/* ==============================
    14. 모달 닫기 공통 처리 (배경 클릭 & ESC)
 ============================== */
 
@@ -1861,5 +2376,6 @@ document.addEventListener("keydown", (event) => {
 
 renderAllSchedules();
 renderNotices();
+renderFanarts();
 showPage("home");
 initDataLayer();

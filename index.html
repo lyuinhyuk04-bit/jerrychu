@@ -26,25 +26,25 @@
 
 <!-- 상단 네비게이션 -->
 <header class="topbar">
-    <a class="brand" href="#" data-page="home">
-        <span class="brand-avatar" aria-hidden="true">
-            <img
-                src="assets/jerrychu-character.png"
-                alt=""
-                onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
-            >
-            <span class="brand-avatar-fallback">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M5 10l2-6 4 3h2l4-3 2 6v4a7 7 0 0 1-14 0v-4z"/>
-                    <circle cx="9.5" cy="13" r="1" fill="currentColor"/>
-                    <circle cx="14.5" cy="13" r="1" fill="currentColor"/>
-                </svg>
+    <div class="topbar-left">
+        <a class="brand" href="#" data-page="home">
+            <span class="brand-avatar" aria-hidden="true">
+                <img
+                    src="assets/jerrychu-character.png"
+                    alt=""
+                    onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                >
+                <span class="brand-avatar-fallback">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M5 10l2-6 4 3h2l4-3 2 6v4a7 7 0 0 1-14 0v-4z"/>
+                        <circle cx="9.5" cy="13" r="1" fill="currentColor"/>
+                        <circle cx="14.5" cy="13" r="1" fill="currentColor"/>
+                    </svg>
+                </span>
             </span>
-        </span>
-        <span class="brand-text">JERRYCHU FAN PAGE <span class="brand-heart">♡</span></span>
-    </a>
+            <span class="brand-text">JERRYCHU FAN PAGE <span class="brand-heart">♡</span></span>
+        </a>
 
-    <div class="topbar-right">
         <nav class="navigation" aria-label="주요 메뉴">
             <a href="#" class="active" data-page="home">
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -66,6 +66,14 @@
                 </svg>
                 <span>신청란</span>
             </a>
+            <a href="#" data-page="fanart">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="16" rx="3"/>
+                    <circle cx="8.5" cy="9.5" r="1.5"/>
+                    <path d="M21 16l-5-5-4 4-2.5-2.5L3 19"/>
+                </svg>
+                <span>팬아트</span>
+            </a>
             <a href="#" data-page="notice">
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
@@ -73,14 +81,16 @@
                 </svg>
                 <span>공지사항</span>
             </a>
-            <a id="navSoopLink" href="https://www.sooplive.co.kr/" target="_blank" rel="noopener">
-                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <rect x="2" y="6" width="15" height="12" rx="3"/>
-                    <path d="M17 10l5-3v10l-5-3z"/>
-                </svg>
-                <span>SOOP 바로가기</span>
-            </a>
         </nav>
+    </div>
+
+    <div class="topbar-right">
+        <button id="openInquiryModalBtn" class="inquiry-nav-button" type="button">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+            </svg>
+            <span>문의</span>
+        </button>
 
         <button id="adminAuthButton" class="admin-pill" type="button" title="관리자 인증 및 동기화 상태">
             <span id="adminAuthIcon" aria-hidden="true">🔒</span>
@@ -190,15 +200,28 @@
                 </a>
             </section>
         </div>
+    </section>
 
-        <!-- 오른쪽 영역 -->
-        <div class="right-column">
-            <!-- 월간 / 주간 전환 방송 일정표 -->
+    <!-- ==================== 일정표 페이지 (달력 + 주간 + 목록 관리) ==================== -->
+    <section id="schedulePage" class="page sub-page schedule-sub-page" hidden>
+        <div class="page-heading">
+            <div>
+                <h1>🗓️ 방송 일정표</h1>
+                <p>달력에서 제리츄의 월간·주간 방송 일정을 확인하고, 관리자 로그인 시 일정을 추가·수정·삭제할 수 있어요.</p>
+            </div>
+            <div class="page-heading-actions">
+                <button id="scheduleAdminLoginBtn" class="secondary-button visitor-only" type="button">🔒 관리자 로그인</button>
+                <button id="addScheduleButton" class="primary-button admin-only" type="button" hidden>＋ 일정 추가</button>
+            </div>
+        </div>
+
+        <div class="schedule-page-stack">
+            <!-- 월간 / 주간 전환 달력 일정표 -->
             <section class="glass-card schedule-card">
                 <div class="card-title schedule-heading">
                     <h2>
-                        <span class="title-icon" aria-hidden="true">🗓️</span>
-                        방송 일정표
+                        <span class="title-icon" aria-hidden="true">📅</span>
+                        월간 · 주간 달력
                     </h2>
                     <div class="schedule-header-actions">
                         <div class="view-switch" role="tablist" aria-label="일정표 보기 전환">
@@ -229,7 +252,7 @@
                 </div>
             </section>
 
-            <!-- 하단 주간 방송 일정 -->
+            <!-- 주간 방송 일정 -->
             <section class="glass-card weekly-card">
                 <div class="card-title">
                     <h2>
@@ -244,34 +267,21 @@
                 </div>
                 <div id="weeklySchedule" class="weekly-schedule"></div>
             </section>
-        </div>
-    </section>
 
-    <!-- ==================== 일정표 관리 페이지 ==================== -->
-    <section id="schedulePage" class="page sub-page" hidden>
-        <div class="page-heading">
-            <div>
-                <h1>🗓️ 방송 일정표 관리</h1>
-                <p>제리츄의 전체 방송 일정을 확인하고, 관리자 인증 후 일정을 추가·수정·삭제할 수 있어요.</p>
-            </div>
-            <div class="page-heading-actions">
-                <button id="scheduleAdminLoginBtn" class="secondary-button visitor-only" type="button">🔒 관리자 로그인</button>
-                <button id="addScheduleButton" class="primary-button admin-only" type="button" hidden>＋ 일정 추가</button>
-            </div>
-        </div>
-
-        <section class="glass-card">
-            <div class="card-title">
-                <h2>등록된 일정 목록</h2>
-                <div class="filter-pills" id="scheduleFilterGroup">
-                    <button class="filter-pill active" type="button" data-filter="all">전체</button>
-                    <button class="filter-pill" type="button" data-filter="broadcast">방송</button>
-                    <button class="filter-pill" type="button" data-filter="rest">휴방</button>
-                    <button class="filter-pill" type="button" data-filter="none">일정 없음</button>
+            <!-- 등록된 일정 목록 -->
+            <section class="glass-card">
+                <div class="card-title">
+                    <h2>등록된 일정 목록</h2>
+                    <div class="filter-pills" id="scheduleFilterGroup">
+                        <button class="filter-pill active" type="button" data-filter="all">전체</button>
+                        <button class="filter-pill" type="button" data-filter="broadcast">방송</button>
+                        <button class="filter-pill" type="button" data-filter="rest">휴방</button>
+                        <button class="filter-pill" type="button" data-filter="none">일정 없음</button>
+                    </div>
                 </div>
-            </div>
-            <div id="scheduleManagement" class="management-list"></div>
-        </section>
+                <div id="scheduleManagement" class="management-list"></div>
+            </section>
+        </div>
     </section>
 
     <!-- ==================== 신청란 페이지 ==================== -->
@@ -337,6 +347,27 @@
             </div>
 
             <div id="applicationList" class="management-list"></div>
+        </section>
+    </section>
+
+    <!-- ==================== 팬아트 페이지 ==================== -->
+    <section id="fanartPage" class="page sub-page fanart-sub-page" hidden>
+        <div class="page-heading">
+            <div>
+                <h1>🎨 팬아트</h1>
+                <p>제리츄를 응원하는 팬분들의 소중한 팬아트를 감상하고 올려주세요 ♡</p>
+            </div>
+            <div class="page-heading-actions">
+                <button id="openFanartUploadBtn" class="primary-button" type="button">＋ 팬아트 올리기</button>
+            </div>
+        </div>
+
+        <section class="glass-card">
+            <div class="card-title">
+                <h2>🖼️ 팬아트 갤러리</h2>
+                <span id="fanartCountBadge" class="status-badge">0작품</span>
+            </div>
+            <div id="fanartGrid" class="fanart-grid"></div>
         </section>
     </section>
 
@@ -592,6 +623,115 @@
             <button id="deletePickedButton" class="delete-button small-btn" type="button" hidden>삭제</button>
             <button id="closeRandomDrawConfirm" class="secondary-button" type="button">닫기</button>
             <button id="randomPickButton" class="primary-button" type="button">🎲 뽑기 시작!</button>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== 모달 8: 문의하기 전용 창 ==================== -->
+<div id="inquiryModal" class="modal" hidden>
+    <div class="modal-content glass-modal inquiry-modal" role="dialog" aria-modal="true" aria-labelledby="inquiryModalTitle">
+        <div class="card-title">
+            <h2 id="inquiryModalTitle">💬 문의하기</h2>
+            <button id="closeInquiryModal" class="close-button" type="button" aria-label="닫기">✕</button>
+        </div>
+
+        <div id="inquiryModeTabs" class="filter-pills admin-only inquiry-tabs" hidden>
+            <button id="inquiryTabWriteBtn" class="filter-pill active" type="button">문의 작성</button>
+            <button id="inquiryTabListBtn" class="filter-pill" type="button">접수된 문의함 (<span id="inquiryCountBadge">0</span>)</button>
+        </div>
+
+        <div id="inquiryWritePanel">
+            <form id="inquiryForm">
+                <div class="form-grid-2">
+                    <div>
+                        <label for="inquiryName">닉네임</label>
+                        <input id="inquiryName" type="text" placeholder="닉네임을 입력해 주세요" maxlength="30" required>
+                    </div>
+                    <div>
+                        <label for="inquiryContact">연락처 / 아이디 (선택)</label>
+                        <input id="inquiryContact" type="text" placeholder="디스코드, SOOP ID, 이메일 등" maxlength="60">
+                    </div>
+                </div>
+
+                <label for="inquiryTitle">문의 제목</label>
+                <input id="inquiryTitle" type="text" placeholder="문의 제목을 입력해 주세요" maxlength="80" required>
+
+                <label for="inquiryContent">문의 내용</label>
+                <textarea id="inquiryContent" placeholder="팬페이지 이용 문의나 건의사항을 남겨주세요 ♡" maxlength="1000" required></textarea>
+
+                <div class="modal-buttons">
+                    <button id="closeInquiryCancel" class="secondary-button" type="button">닫기</button>
+                    <button class="primary-button" type="submit">📩 문의 보내기</button>
+                </div>
+            </form>
+            <div id="inquiryResult" class="form-result" role="status" aria-live="polite"></div>
+        </div>
+
+        <div id="inquiryListPanel" hidden>
+            <div id="inquiryList" class="management-list"></div>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== 모달 9: 팬아트 올리기 창 ==================== -->
+<div id="fanartUploadModal" class="modal" hidden>
+    <div class="modal-content glass-modal fanart-upload-modal" role="dialog" aria-modal="true" aria-labelledby="fanartUploadTitle">
+        <div class="card-title">
+            <h2 id="fanartUploadTitle">🎨 팬아트 올리기</h2>
+            <button id="closeFanartUploadModal" class="close-button" type="button" aria-label="닫기">✕</button>
+        </div>
+
+        <form id="fanartForm">
+            <div class="form-grid-2">
+                <div>
+                    <label for="fanartAuthor">작가 닉네임</label>
+                    <input id="fanartAuthor" type="text" placeholder="닉네임을 입력해 주세요" maxlength="30" required>
+                </div>
+                <div>
+                    <label for="fanartTitle">작품 제목</label>
+                    <input id="fanartTitle" type="text" placeholder="예: 잠자는 제리츄 ♡" maxlength="50" required>
+                </div>
+            </div>
+
+            <label for="fanartFileInput">이미지 파일 선택</label>
+            <input id="fanartFileInput" type="file" accept="image/*">
+
+            <label for="fanartUrlInput">또는 이미지 주소(URL) 입력 (선택)</label>
+            <input id="fanartUrlInput" type="url" placeholder="https://...">
+
+            <div id="fanartPreviewBox" class="fanart-upload-preview" hidden>
+                <img id="fanartPreviewImg" src="" alt="업로드 미리보기">
+            </div>
+
+            <label for="fanartNote">작품 설명 / 한마디 (선택)</label>
+            <textarea id="fanartNote" placeholder="제리츄에게 전하고 싶은 한마디를 남겨주세요 ♡" maxlength="300"></textarea>
+
+            <div class="modal-buttons">
+                <button id="cancelFanartUploadBtn" class="secondary-button" type="button">닫기</button>
+                <button class="primary-button" type="submit">♡ 등록하기</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ==================== 모달 10: 팬아트 크게 보기 ==================== -->
+<div id="fanartDetailModal" class="modal" hidden>
+    <div class="modal-content glass-modal fanart-detail-modal" role="dialog" aria-modal="true" aria-labelledby="fanartDetailTitle">
+        <div class="card-title">
+            <h2 id="fanartDetailTitle">팬아트</h2>
+            <button id="closeFanartDetailModal" class="close-button" type="button" aria-label="닫기">✕</button>
+        </div>
+        <div class="fanart-detail-frame">
+            <img id="fanartDetailImg" src="" alt="">
+        </div>
+        <div class="fanart-detail-info">
+            <span id="fanartDetailMeta" class="detail-date"></span>
+            <p id="fanartDetailNote" class="detail-text"></p>
+        </div>
+        <div class="modal-buttons">
+            <button id="fanartDetailDeleteBtn" class="delete-button small-btn admin-only" type="button" hidden>삭제</button>
+            <button id="fanartDetailLikeBtn" class="secondary-button" type="button">♡ 좋아요 0</button>
+            <button id="closeFanartDetailConfirm" class="primary-button" type="button">닫기</button>
         </div>
     </div>
 </div>
