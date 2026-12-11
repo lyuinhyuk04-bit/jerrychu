@@ -10,7 +10,8 @@ const FANART_KEY = "jerrychu_fanarts";
 const FANART_LIKED_KEY = "jerrychu_fanart_liked";
 const LIVE_KEY = "jerrychu_live_status";
 const LOCAL_ADMIN_SESSION_KEY = "jerrychu_local_admin_session";
-const isPopupWindow = new URLSearchParams(window.location.search).get("popup") === "1";
+const popupParam = new URLSearchParams(window.location.search).get("popup");
+const isPopupWindow = popupParam === "1" || popupParam === "login" || popupParam === "admin";
 
 const CONFIG = window.JERRYCHU_CONFIG || {};
 const today = new Date();
@@ -500,7 +501,6 @@ function updateAuthUI() {
     renderApplications();
     renderInquiries();
     renderFanarts();
-    renderPageAdminPanel();
 }
 
 function renderAdminAuthView({ statusBox, loginForm, sessionPanel, supabaseFields, localHint }) {
@@ -530,16 +530,6 @@ function renderAdminAuthView({ statusBox, loginForm, sessionPanel, supabaseField
     statusBox.append(title, desc);
     loginForm.hidden = isAdmin;
     sessionPanel.hidden = !isAdmin;
-}
-
-function renderPageAdminPanel() {
-    renderAdminAuthView({
-        statusBox: document.getElementById("pageAdminStatusBox"),
-        loginForm: document.getElementById("pageAdminLoginForm"),
-        sessionPanel: document.getElementById("pageAdminSessionPanel"),
-        supabaseFields: document.getElementById("pageSupabaseAuthFields"),
-        localHint: document.getElementById("pageLocalAuthHint")
-    });
 }
 
 function openAdminModal() {
@@ -634,17 +624,8 @@ document.getElementById("adminLoginForm").addEventListener("submit", async (even
     await submitAdminLogin(email, password, event.target);
 });
 
-document.getElementById("pageAdminLoginForm").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const email = document.getElementById("pageAdminEmail").value.trim();
-    const password = document.getElementById("pageAdminPassword").value;
-    await submitAdminLogin(email, password, event.target);
-});
-
 document.getElementById("adminLogoutBtn").addEventListener("click", logoutAdmin);
-document.getElementById("pageAdminLogoutBtn").addEventListener("click", logoutAdmin);
 document.getElementById("syncRefreshBtn").addEventListener("click", refreshAllData);
-document.getElementById("pageSyncRefreshBtn").addEventListener("click", refreshAllData);
 
 /* ==============================
    6. 월간 & 주간 일정표 렌더링
@@ -2842,12 +2823,14 @@ window.addEventListener("storage", (event) => {
     }
 });
 
-function openLoginPopupWindow() {
-    const popupUrl = `${window.location.origin}${window.location.pathname}?page=login&popup=1`;
+function openLoginPopupWindow(mode = "login") {
+    const popupUrl = mode === "admin"
+        ? `${window.location.origin}${window.location.pathname}?popup=admin`
+        : `${window.location.origin}${window.location.pathname}?page=login&popup=1`;
     const popup = window.open(
         popupUrl,
-        "jerrychuLoginPopup",
-        "width=540,height=780,resizable=yes,scrollbars=yes"
+        mode === "admin" ? "jerrychuAdminPopup" : "jerrychuLoginPopup",
+        "width=540,height=720,resizable=yes,scrollbars=yes"
     );
     if (!popup) {
         showToast("브라우저 팝업 차단을 허용하시면 새 창으로 띄울 수 있어요.");
@@ -2865,10 +2848,10 @@ function initPopupWindowMode() {
     if (closeBtn) closeBtn.hidden = false;
 }
 
-document.getElementById("openLoginPopupBtn").addEventListener("click", openLoginPopupWindow);
+document.getElementById("openLoginPopupBtn").addEventListener("click", () => openLoginPopupWindow("login"));
 document.getElementById("openAdminPopupBtn").addEventListener("click", () => {
     closeAdminModal();
-    openLoginPopupWindow();
+    openLoginPopupWindow("admin");
 });
 document.getElementById("closePopupWindowBtn").addEventListener("click", () => {
     window.close();
@@ -2883,8 +2866,10 @@ initPopupWindowMode();
 renderAllSchedules();
 renderNotices();
 renderFanarts();
-renderPageAdminPanel();
 applySoopUserUI();
-showPage(isPopupWindow ? "login" : getInitialPageFromUrl(), false);
+showPage(popupParam === "1" || popupParam === "login" ? "login" : getInitialPageFromUrl(), false);
+if (popupParam === "admin") {
+    openAdminModal();
+}
 handleSoopOAuthCallback();
 initDataLayer();

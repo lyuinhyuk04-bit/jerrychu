@@ -1777,27 +1777,14 @@ button {
     gap: 8px;
 }
 
-/* 전용 로그인 페이지 */
+/* 전용 SOOP 로그인 페이지 */
 .login-sub-page {
-    max-width: 1020px;
-}
-
-.login-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 20px;
-    align-items: start;
+    max-width: 680px;
 }
 
 .login-card {
     display: flex;
     flex-direction: column;
-}
-
-@media (max-width: 860px) {
-    .login-grid {
-        grid-template-columns: 1fr;
-    }
 }
 
 /* 보조 모니터용 독립 팝업 창 모드 */
@@ -1809,10 +1796,6 @@ body.is-popup-window footer {
 body.is-popup-window .page {
     width: 94%;
     margin: 14px auto;
-}
-
-body.is-popup-window .login-grid {
-    grid-template-columns: 1fr;
 }
 
 /* 로그인 필요 안내 카드 */
