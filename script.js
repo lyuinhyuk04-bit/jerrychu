@@ -430,6 +430,39 @@ function subscribeSupabaseRealtime() {
    5. 관리자 인증 UI 및 제어
 ============================== */
 
+function isMemberLoggedIn() {
+    return Boolean(soopUser?.nickname) || isAdmin;
+}
+
+function updateMemberAccessUI() {
+    const loggedIn = isMemberLoggedIn();
+
+    const applyGate = document.getElementById("applyLoginGate");
+    const applyArea = document.getElementById("applyMemberArea");
+    if (applyGate) applyGate.hidden = loggedIn;
+    if (applyArea) applyArea.hidden = !loggedIn;
+
+    const fanartGate = document.getElementById("fanartLoginGate");
+    const fanartArea = document.getElementById("fanartMemberArea");
+    if (fanartGate) fanartGate.hidden = loggedIn;
+    if (fanartArea) fanartArea.hidden = !loggedIn;
+
+    document.querySelectorAll(".member-only").forEach((el) => {
+        el.hidden = !loggedIn;
+    });
+
+    const inquiryGate = document.getElementById("inquiryLoginGate");
+    const inquiryWrite = document.getElementById("inquiryWritePanel");
+    if (inquiryGate && inquiryWrite) {
+        inquiryGate.hidden = loggedIn;
+        if (!loggedIn) {
+            inquiryWrite.hidden = true;
+            const listPanel = document.getElementById("inquiryListPanel");
+            if (listPanel) listPanel.hidden = true;
+        }
+    }
+}
+
 function updateAuthUI() {
     const adminBtn = document.getElementById("adminAuthButton");
     const adminIcon = document.getElementById("adminAuthIcon");
@@ -444,7 +477,7 @@ function updateAuthUI() {
     if (roleHint) {
         roleHint.textContent = isAdmin
             ? "관리자 모드: 날짜를 클릭해 일정을 추가·수정·삭제할 수 있어요"
-            : "방문자 모드: 날짜를 클릭하면 상세 일정을 확인할 수 있어요";
+            : "방문자 모드: 일정 확인만 가능하며 추가·수정·삭제는 관리자만 할 수 있어요";
     }
 
     if (syncFooter) {
@@ -461,6 +494,7 @@ function updateAuthUI() {
         el.hidden = isAdmin;
     });
 
+    updateMemberAccessUI();
     renderScheduleManagement();
     renderNotices();
     renderApplications();
@@ -1907,6 +1941,11 @@ document.getElementById("deletePickedButton").addEventListener("click", async ()
 
 document.getElementById("applyForm").addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (!isMemberLoggedIn()) {
+        showToast("로그인 후 신청란을 이용할 수 있습니다.");
+        showPage("login");
+        return;
+    }
 
     const name = document.getElementById("applyName").value.trim();
     const category = document.getElementById("applyCategory").value;
@@ -1955,12 +1994,21 @@ document.getElementById("applyForm").addEventListener("submit", async (event) =>
 ============================== */
 
 function setInquiryTab(tab) {
+    const gate = document.getElementById("inquiryLoginGate");
     const writePanel = document.getElementById("inquiryWritePanel");
     const listPanel = document.getElementById("inquiryListPanel");
     const writeBtn = document.getElementById("inquiryTabWriteBtn");
     const listBtn = document.getElementById("inquiryTabListBtn");
     if (!writePanel || !listPanel) return;
 
+    if (!isMemberLoggedIn()) {
+        if (gate) gate.hidden = false;
+        writePanel.hidden = true;
+        listPanel.hidden = true;
+        return;
+    }
+
+    if (gate) gate.hidden = true;
     const showList = tab === "list" && isAdmin;
     writePanel.hidden = showList;
     listPanel.hidden = !showList;
@@ -2064,11 +2112,20 @@ function closeInquiryModal() {
 document.getElementById("openInquiryModalBtn").addEventListener("click", openInquiryModal);
 document.getElementById("closeInquiryModal").addEventListener("click", closeInquiryModal);
 document.getElementById("closeInquiryCancel").addEventListener("click", closeInquiryModal);
+document.getElementById("closeInquiryGateBtn").addEventListener("click", closeInquiryModal);
+document.getElementById("inquiryGoLoginBtn").addEventListener("click", () => {
+    closeInquiryModal();
+    showPage("login");
+});
 document.getElementById("inquiryTabWriteBtn").addEventListener("click", () => setInquiryTab("write"));
 document.getElementById("inquiryTabListBtn").addEventListener("click", () => setInquiryTab("list"));
 
 document.getElementById("inquiryForm").addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (!isMemberLoggedIn()) {
+        showToast("로그인 후 문의를 보낼 수 있습니다.");
+        return;
+    }
 
     const name = document.getElementById("inquiryName").value.trim();
     const contact = document.getElementById("inquiryContact").value.trim();
@@ -2120,6 +2177,11 @@ let pendingFanartDataUrl = "";
 let activeFanartDetailId = null;
 
 function toggleFanartLike(fanart) {
+    if (!isMemberLoggedIn()) {
+        showToast("로그인 후 좋아요를 누를 수 있습니다.");
+        showPage("login");
+        return;
+    }
     const id = fanart.id;
     const alreadyLiked = likedFanartIds.has(id);
     if (alreadyLiked) {
@@ -2286,6 +2348,11 @@ function updateFanartUploadPreview(src) {
 }
 
 function openFanartUploadModal() {
+    if (!isMemberLoggedIn()) {
+        showToast("로그인 후 팬아트를 올릴 수 있습니다.");
+        showPage("login");
+        return;
+    }
     pendingFanartDataUrl = "";
     document.getElementById("fanartForm").reset();
     updateFanartUploadPreview("");
@@ -2354,6 +2421,10 @@ document.getElementById("fanartUrlInput").addEventListener("input", (event) => {
 
 document.getElementById("fanartForm").addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (!isMemberLoggedIn()) {
+        showToast("로그인 후 팬아트를 올릴 수 있습니다.");
+        return;
+    }
     const author = document.getElementById("fanartAuthor").value.trim();
     const title = document.getElementById("fanartTitle").value.trim();
     const urlInput = document.getElementById("fanartUrlInput").value.trim();
@@ -2440,6 +2511,7 @@ function applySoopUserUI() {
     label.textContent = loggedIn ? `SOOP · ${soopUser.nickname}` : "SOOP 로그인";
     prefillSoopNickname();
     renderPageSoopPanel();
+    updateMemberAccessUI();
 }
 
 function renderSoopAuthView({ statusBox, guestPanel, userPanel, startBtn, userSummary }) {

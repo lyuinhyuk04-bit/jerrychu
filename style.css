@@ -1815,6 +1815,40 @@ body.is-popup-window .login-grid {
     grid-template-columns: 1fr;
 }
 
+/* 로그인 필요 안내 카드 */
+.login-gate-card {
+    padding: 42px 22px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+}
+
+.login-gate-card.compact-gate {
+    padding: 24px 12px;
+}
+
+.login-gate-icon {
+    font-size: 38px;
+    filter: drop-shadow(0 0 12px rgba(196, 152, 255, 0.75));
+}
+
+.login-gate-card h2,
+.login-gate-card h3 {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 800;
+}
+
+.login-gate-card p {
+    margin: 0 0 6px;
+    font-size: 13.5px;
+    color: var(--text-muted);
+    max-width: 440px;
+    line-height: 1.55;
+}
+
 .empty-state {
     padding: 28px 14px;
     text-align: center;

@@ -302,7 +302,14 @@
             </div>
         </div>
 
-        <section class="glass-card">
+        <section id="applyLoginGate" class="glass-card login-gate-card">
+            <div class="login-gate-icon" aria-hidden="true">🔒</div>
+            <h2>로그인 후 신청란을 이용할 수 있어요</h2>
+            <p>SOOP 계정으로 로그인하시면 제리츄에게 사연과 컨텐츠를 신청할 수 있어요 ♡</p>
+            <button class="primary-button gate-login-btn" type="button" data-page="login">💙 로그인하러 가기</button>
+        </section>
+
+        <section id="applyMemberArea" class="glass-card" hidden>
             <form id="applyForm">
                 <div class="form-grid-2">
                     <div>
@@ -367,11 +374,18 @@
                 <p>제리츄를 응원하는 팬분들의 소중한 팬아트를 감상하고 올려주세요 ♡</p>
             </div>
             <div class="page-heading-actions">
-                <button id="openFanartUploadBtn" class="primary-button" type="button">＋ 팬아트 올리기</button>
+                <button id="openFanartUploadBtn" class="primary-button member-only" type="button" hidden>＋ 팬아트 올리기</button>
             </div>
         </div>
 
-        <section class="glass-card">
+        <section id="fanartLoginGate" class="glass-card login-gate-card">
+            <div class="login-gate-icon" aria-hidden="true">🎨</div>
+            <h2>로그인 후 팬아트를 이용할 수 있어요</h2>
+            <p>SOOP 계정으로 로그인하시면 팬아트 감상, 좋아요, 작품 업로드를 모두 이용할 수 있어요 ♡</p>
+            <button class="primary-button gate-login-btn" type="button" data-page="login">💙 로그인하러 가기</button>
+        </section>
+
+        <section id="fanartMemberArea" class="glass-card" hidden>
             <div class="card-title">
                 <h2>🖼️ 팬아트 갤러리</h2>
                 <span id="fanartCountBadge" class="status-badge">0작품</span>
@@ -733,7 +747,17 @@
             <button id="inquiryTabListBtn" class="filter-pill" type="button">접수된 문의함 (<span id="inquiryCountBadge">0</span>)</button>
         </div>
 
-        <div id="inquiryWritePanel">
+        <div id="inquiryLoginGate" class="login-gate-card compact-gate">
+            <div class="login-gate-icon" aria-hidden="true">🔒</div>
+            <h3>로그인 후 문의를 남길 수 있어요</h3>
+            <p>SOOP 계정으로 로그인하시면 운영진에게 문의를 보내실 수 있어요 ♡</p>
+            <div class="modal-buttons">
+                <button id="closeInquiryGateBtn" class="secondary-button" type="button">닫기</button>
+                <button id="inquiryGoLoginBtn" class="primary-button" type="button">💙 로그인하러 가기</button>
+            </div>
+        </div>
+
+        <div id="inquiryWritePanel" hidden>
             <form id="inquiryForm">
                 <div class="form-grid-2">
                     <div>
