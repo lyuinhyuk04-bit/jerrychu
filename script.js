@@ -2346,6 +2346,205 @@ document.getElementById("fanartForm").addEventListener("submit", async (event) =
 });
 
 /* ==============================
+   13-4. SOOP OAuth 2.0 로그인
+============================== */
+
+const SOOP_USER_KEY = "jerrychu_soop_user";
+const SOOP_STATE_KEY = "jerrychu_soop_oauth_state";
+let soopUser = loadData(SOOP_USER_KEY, null);
+
+function isSoopOAuthConfigured() {
+    return Boolean(
+        CONFIG.SOOP_CLIENT_ID &&
+        CONFIG.SOOP_AUTH_URL &&
+        CONFIG.SOOP_TOKEN_PROXY_URL
+    );
+}
+
+function getSoopRedirectUri() {
+    if (CONFIG.SOOP_REDIRECT_URI) return CONFIG.SOOP_REDIRECT_URI;
+    return `${window.location.origin}${window.location.pathname}`;
+}
+
+function prefillSoopNickname() {
+    if (!soopUser?.nickname) return;
+    ["applyName", "inquiryName", "fanartAuthor"].forEach((id) => {
+        const input = document.getElementById(id);
+        if (input && !input.value.trim()) {
+            input.value = soopUser.nickname;
+        }
+    });
+}
+
+function applySoopUserUI() {
+    const btn = document.getElementById("soopAuthButton");
+    const label = document.getElementById("soopAuthLabel");
+    if (!btn || !label) return;
+
+    const loggedIn = Boolean(soopUser?.nickname);
+    btn.classList.toggle("is-logged-in", loggedIn);
+    label.textContent = loggedIn ? `SOOP · ${soopUser.nickname}` : "SOOP 로그인";
+    prefillSoopNickname();
+}
+
+function openSoopLoginModal() {
+    const modal = document.getElementById("soopLoginModal");
+    const statusBox = document.getElementById("soopConfigStatusBox");
+    const guestPanel = document.getElementById("soopGuestPanel");
+    const userPanel = document.getElementById("soopUserPanel");
+    const startBtn = document.getElementById("soopOAuthStartBtn");
+    const userSummary = document.getElementById("soopUserSummary");
+
+    statusBox.innerHTML = "";
+    const title = document.createElement("strong");
+    const desc = document.createElement("div");
+
+    if (soopUser?.nickname) {
+        title.textContent = `💙 ${soopUser.nickname}님으로 로그인됨`;
+        desc.textContent = soopUser.id
+            ? `SOOP 아이디: ${soopUser.id} · 신청란/문의/팬아트 작성 시 닉네임이 자동 입력됩니다.`
+            : "신청란·문의·팬아트 작성 시 SOOP 닉네임이 자동 입력됩니다.";
+        userSummary.textContent = `현재 ${soopUser.nickname}님(SOOP)으로 로그인되어 있습니다.`;
+    } else if (isSoopOAuthConfigured()) {
+        title.textContent = "💙 SOOP Open API 연결 준비됨";
+        desc.textContent = "아래 버튼을 누르면 SOOP 공식 로그인 페이지로 안전하게 이동합니다.";
+    } else {
+        title.textContent = "⏳ SOOP Open API 설정 대기 중";
+        desc.textContent = "SOOP 개발자센터에서 앱 승인 후 supabase-config.js에 SOOP_CLIENT_ID, SOOP_AUTH_URL, SOOP_TOKEN_PROXY_URL을 입력하면 SOOP 로그인이 활성화됩니다.";
+    }
+
+    statusBox.append(title, desc);
+    guestPanel.hidden = Boolean(soopUser?.nickname);
+    userPanel.hidden = !soopUser?.nickname;
+    startBtn.disabled = !isSoopOAuthConfigured();
+    modal.hidden = false;
+}
+
+function closeSoopLoginModal() {
+    document.getElementById("soopLoginModal").hidden = true;
+}
+
+function startSoopOAuthLogin() {
+    if (!isSoopOAuthConfigured()) {
+        showToast("먼저 supabase-config.js에 SOOP Open API 설정을 입력해 주세요.");
+        return;
+    }
+
+    const state = (crypto?.randomUUID ? crypto.randomUUID() : String(Date.now()));
+    sessionStorage.setItem(SOOP_STATE_KEY, state);
+
+    const params = new URLSearchParams({
+        response_type: "code",
+        client_id: CONFIG.SOOP_CLIENT_ID,
+        redirect_uri: getSoopRedirectUri(),
+        state
+    });
+    if (CONFIG.SOOP_SCOPE) {
+        params.set("scope", CONFIG.SOOP_SCOPE);
+    }
+
+    const separator = CONFIG.SOOP_AUTH_URL.includes("?") ? "&" : "?";
+    window.location.href = `${CONFIG.SOOP_AUTH_URL}${separator}${params.toString()}`;
+}
+
+async function handleSoopOAuthCallback() {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get("code");
+    const state = params.get("state");
+    if (!code) return;
+
+    const cleanUrl = `${window.location.origin}${window.location.pathname}${window.location.hash || ""}`;
+    window.history.replaceState({}, document.title, cleanUrl);
+
+    const savedState = sessionStorage.getItem(SOOP_STATE_KEY);
+    sessionStorage.removeItem(SOOP_STATE_KEY);
+    if (savedState && state && savedState !== state) {
+        showToast("SOOP 로그인 보안 검증(state)에 실패했습니다. 다시 시도해 주세요.");
+        return;
+    }
+
+    if (!CONFIG.SOOP_TOKEN_PROXY_URL) {
+        showToast("SOOP 토큰 교환 서버(SOOP_TOKEN_PROXY_URL)가 설정되지 않았습니다.");
+        return;
+    }
+
+    try {
+        const res = await fetch(CONFIG.SOOP_TOKEN_PROXY_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                code,
+                redirect_uri: getSoopRedirectUri()
+            })
+        });
+        if (!res.ok) throw new Error("SOOP 토큰 교환 실패");
+        const data = await res.json();
+        if (!data?.nickname) throw new Error("사용자 정보 없음");
+
+        soopUser = {
+            id: data.id || "",
+            nickname: data.nickname,
+            profileImage: data.profile_image || ""
+        };
+        saveLocal(SOOP_USER_KEY, soopUser);
+        applySoopUserUI();
+        showToast(`💙 ${soopUser.nickname}님, SOOP 로그인 완료!`);
+    } catch (error) {
+        console.error("SOOP OAuth 콜백 오류:", error);
+        showToast("SOOP 로그인 처리 중 오류가 발생했습니다.");
+    }
+}
+
+document.getElementById("soopAuthButton").addEventListener("click", openSoopLoginModal);
+document.getElementById("closeSoopLoginModal").addEventListener("click", closeSoopLoginModal);
+document.getElementById("closeSoopGuestBtn").addEventListener("click", closeSoopLoginModal);
+document.getElementById("closeSoopUserBtn").addEventListener("click", closeSoopLoginModal);
+document.getElementById("soopOAuthStartBtn").addEventListener("click", startSoopOAuthLogin);
+document.getElementById("soopLogoutBtn").addEventListener("click", () => {
+    soopUser = null;
+    localStorage.removeItem(SOOP_USER_KEY);
+    applySoopUserUI();
+    closeSoopLoginModal();
+    showToast("SOOP 로그아웃되었습니다.");
+});
+
+document.getElementById("soopUnlinkBtn").addEventListener("click", () => {
+    if (!confirm("SOOP 계정 연동을 해제하고 브라우저에 저장된 로그인 정보(닉네임·아이디·프로필)를 즉시 삭제할까요?")) {
+        return;
+    }
+    soopUser = null;
+    localStorage.removeItem(SOOP_USER_KEY);
+    sessionStorage.removeItem(SOOP_STATE_KEY);
+    ["applyName", "inquiryName", "fanartAuthor"].forEach((id) => {
+        const input = document.getElementById(id);
+        if (input) input.value = "";
+    });
+    applySoopUserUI();
+    closeSoopLoginModal();
+    showToast("SOOP 연동이 해제되고 저장된 로그인 정보가 삭제되었습니다.");
+});
+
+function openPrivacyModal() {
+    document.getElementById("privacyModal").hidden = false;
+}
+
+function closePrivacyModal() {
+    document.getElementById("privacyModal").hidden = true;
+}
+
+document.getElementById("openPrivacyModalBtn").addEventListener("click", openPrivacyModal);
+document.getElementById("soopPrivacyLinkBtn").addEventListener("click", () => {
+    closeSoopLoginModal();
+    openPrivacyModal();
+});
+document.getElementById("soopPrivacyUserLinkBtn").addEventListener("click", () => {
+    closeSoopLoginModal();
+    openPrivacyModal();
+});
+document.getElementById("closePrivacyModal").addEventListener("click", closePrivacyModal);
+document.getElementById("closePrivacyConfirmBtn").addEventListener("click", closePrivacyModal);
+
+/* ==============================
    14. 모달 닫기 공통 처리 (배경 클릭 & ESC)
 ============================== */
 
@@ -2377,5 +2576,7 @@ document.addEventListener("keydown", (event) => {
 renderAllSchedules();
 renderNotices();
 renderFanarts();
+applySoopUserUI();
 showPage("home");
+handleSoopOAuthCallback();
 initDataLayer();
