@@ -465,64 +465,64 @@ function updateAuthUI() {
     renderApplications();
     renderInquiries();
     renderFanarts();
+    renderPageAdminPanel();
 }
 
-function openAdminModal() {
-    const modal = document.getElementById("adminModal");
-    const statusBox = document.getElementById("connectionStatusBox");
-    const loginForm = document.getElementById("adminLoginForm");
-    const sessionPanel = document.getElementById("adminSessionPanel");
-    const supabaseFields = document.getElementById("supabaseAuthFields");
-    const localHint = document.getElementById("localAuthHint");
+function renderAdminAuthView({ statusBox, loginForm, sessionPanel, supabaseFields, localHint }) {
+    if (!statusBox || !loginForm || !sessionPanel) return;
+
+    statusBox.innerHTML = "";
+    const title = document.createElement("strong");
+    const desc = document.createElement("div");
 
     if (isSupabaseConnected) {
-        statusBox.innerHTML = "";
-        const title = document.createElement("strong");
         title.textContent = "☁️ Supabase 공유 저장소 연결됨";
-        const desc = document.createElement("div");
         desc.textContent = isAdmin
             ? `로그인 계정: ${currentAdminEmail} · 수정한 일정과 공지사항이 모든 방문자에게 즉시 공유됩니다.`
             : "관리자 이메일과 비밀번호로 로그인하면 일정표와 공지사항을 모든 방문자에게 공유 수정할 수 있습니다.";
-        statusBox.append(title, desc);
-
-        supabaseFields.hidden = false;
-        localHint.hidden = true;
+        if (supabaseFields) supabaseFields.hidden = false;
+        if (localHint) localHint.hidden = true;
     } else {
-        statusBox.innerHTML = "";
-        const title = document.createElement("strong");
         title.textContent = "💾 현재 로컬 저장 모드 (Supabase 미연결)";
-        const desc = document.createElement("div");
         desc.textContent = "지금은 이 브라우저에만 저장됩니다. 다른 컴퓨터/브라우저에서도 일정을 공유하려면 supabase-config.js에 Supabase URL과 Anon Key를 입력하고 supabase-setup.sql을 실행해 주세요.";
-        statusBox.append(title, desc);
-
-        supabaseFields.hidden = true;
-        localHint.hidden = false;
-        localHint.textContent = "테스트용 로컬 관리자 비밀번호는 supabase-config.js에서 변경할 수 있습니다.";
+        if (supabaseFields) supabaseFields.hidden = true;
+        if (localHint) {
+            localHint.hidden = false;
+            localHint.textContent = "테스트용 로컬 관리자 비밀번호는 supabase-config.js에서 변경할 수 있습니다.";
+        }
     }
 
+    statusBox.append(title, desc);
     loginForm.hidden = isAdmin;
     sessionPanel.hidden = !isAdmin;
-    modal.hidden = false;
+}
+
+function renderPageAdminPanel() {
+    renderAdminAuthView({
+        statusBox: document.getElementById("pageAdminStatusBox"),
+        loginForm: document.getElementById("pageAdminLoginForm"),
+        sessionPanel: document.getElementById("pageAdminSessionPanel"),
+        supabaseFields: document.getElementById("pageSupabaseAuthFields"),
+        localHint: document.getElementById("pageLocalAuthHint")
+    });
+}
+
+function openAdminModal() {
+    renderAdminAuthView({
+        statusBox: document.getElementById("connectionStatusBox"),
+        loginForm: document.getElementById("adminLoginForm"),
+        sessionPanel: document.getElementById("adminSessionPanel"),
+        supabaseFields: document.getElementById("supabaseAuthFields"),
+        localHint: document.getElementById("localAuthHint")
+    });
+    document.getElementById("adminModal").hidden = false;
 }
 
 function closeAdminModal() {
     document.getElementById("adminModal").hidden = true;
 }
 
-document.getElementById("adminAuthButton").addEventListener("click", openAdminModal);
-document.getElementById("scheduleAdminLoginBtn").addEventListener("click", openAdminModal);
-document.getElementById("noticeAdminLoginBtn").addEventListener("click", openAdminModal);
-document.getElementById("detailAdminLoginTrigger").addEventListener("click", () => {
-    closeDetailModal();
-    openAdminModal();
-});
-document.getElementById("closeAdminModal").addEventListener("click", closeAdminModal);
-
-document.getElementById("adminLoginForm").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const email = document.getElementById("adminEmail").value.trim();
-    const password = document.getElementById("adminPassword").value;
-
+async function submitAdminLogin(email, password, formEl) {
     if (isSupabaseConnected) {
         if (!email || !password) {
             showToast("관리자 이메일과 비밀번호를 입력해 주세요.");
@@ -551,10 +551,10 @@ document.getElementById("adminLoginForm").addEventListener("submit", async (even
         closeAdminModal();
         showToast("로컬 관리자 모드가 활성화되었습니다.");
     }
-    event.target.reset();
-});
+    if (formEl) formEl.reset();
+}
 
-document.getElementById("adminLogoutBtn").addEventListener("click", async () => {
+async function logoutAdmin() {
     if (isSupabaseConnected && supabaseClient) {
         await supabaseClient.auth.signOut();
     }
@@ -564,9 +564,9 @@ document.getElementById("adminLogoutBtn").addEventListener("click", async () => 
     updateAuthUI();
     closeAdminModal();
     showToast("관리자 로그아웃되었습니다.");
-});
+}
 
-document.getElementById("syncRefreshBtn").addEventListener("click", async () => {
+async function refreshAllData() {
     if (isSupabaseConnected) {
         await fetchAllFromSupabase();
         renderAllSchedules();
@@ -578,7 +578,35 @@ document.getElementById("syncRefreshBtn").addEventListener("click", async () => 
         renderNotices();
         showToast("로컬 데이터를 새로고침했습니다.");
     }
+}
+
+document.getElementById("adminAuthButton").addEventListener("click", openAdminModal);
+document.getElementById("scheduleAdminLoginBtn").addEventListener("click", openAdminModal);
+document.getElementById("noticeAdminLoginBtn").addEventListener("click", openAdminModal);
+document.getElementById("detailAdminLoginTrigger").addEventListener("click", () => {
+    closeDetailModal();
+    openAdminModal();
 });
+document.getElementById("closeAdminModal").addEventListener("click", closeAdminModal);
+
+document.getElementById("adminLoginForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const email = document.getElementById("adminEmail").value.trim();
+    const password = document.getElementById("adminPassword").value;
+    await submitAdminLogin(email, password, event.target);
+});
+
+document.getElementById("pageAdminLoginForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const email = document.getElementById("pageAdminEmail").value.trim();
+    const password = document.getElementById("pageAdminPassword").value;
+    await submitAdminLogin(email, password, event.target);
+});
+
+document.getElementById("adminLogoutBtn").addEventListener("click", logoutAdmin);
+document.getElementById("pageAdminLogoutBtn").addEventListener("click", logoutAdmin);
+document.getElementById("syncRefreshBtn").addEventListener("click", refreshAllData);
+document.getElementById("pageSyncRefreshBtn").addEventListener("click", refreshAllData);
 
 /* ==============================
    6. 월간 & 주간 일정표 렌더링
@@ -1459,10 +1487,11 @@ const pages = {
     schedule: document.getElementById("schedulePage"),
     apply: document.getElementById("applyPage"),
     fanart: document.getElementById("fanartPage"),
-    notice: document.getElementById("noticePage")
+    notice: document.getElementById("noticePage"),
+    login: document.getElementById("loginPage")
 };
 
-function showPage(pageName) {
+function showPage(pageName, updateHash = true) {
     if (!pages[pageName]) return;
     Object.entries(pages).forEach(([name, element]) => {
         element.hidden = name !== pageName;
@@ -1472,8 +1501,29 @@ function showPage(pageName) {
         link.classList.toggle("active", link.dataset.page === pageName);
     });
 
+    if (updateHash && window.history?.replaceState) {
+        const nextHash = pageName === "home" ? "" : `#${pageName}`;
+        const nextUrl = `${window.location.pathname}${window.location.search}${nextHash}`;
+        window.history.replaceState(null, "", nextUrl);
+    }
+
     window.scrollTo({ top: 0, behavior: "smooth" });
 }
+
+function getInitialPageFromUrl() {
+    const queryPage = new URLSearchParams(window.location.search).get("page");
+    if (queryPage && pages[queryPage]) return queryPage;
+    const hashPage = window.location.hash.replace(/^#/, "");
+    if (hashPage && pages[hashPage]) return hashPage;
+    return "home";
+}
+
+window.addEventListener("hashchange", () => {
+    const hashPage = window.location.hash.replace(/^#/, "") || "home";
+    if (pages[hashPage]) {
+        showPage(hashPage, false);
+    }
+});
 
 document.querySelectorAll("[data-page]").forEach((element) => {
     element.addEventListener("click", (event) => {
@@ -2385,15 +2435,11 @@ function applySoopUserUI() {
     btn.classList.toggle("is-logged-in", loggedIn);
     label.textContent = loggedIn ? `SOOP · ${soopUser.nickname}` : "SOOP 로그인";
     prefillSoopNickname();
+    renderPageSoopPanel();
 }
 
-function openSoopLoginModal() {
-    const modal = document.getElementById("soopLoginModal");
-    const statusBox = document.getElementById("soopConfigStatusBox");
-    const guestPanel = document.getElementById("soopGuestPanel");
-    const userPanel = document.getElementById("soopUserPanel");
-    const startBtn = document.getElementById("soopOAuthStartBtn");
-    const userSummary = document.getElementById("soopUserSummary");
+function renderSoopAuthView({ statusBox, guestPanel, userPanel, startBtn, userSummary }) {
+    if (!statusBox || !guestPanel || !userPanel || !startBtn) return;
 
     statusBox.innerHTML = "";
     const title = document.createElement("strong");
@@ -2404,7 +2450,7 @@ function openSoopLoginModal() {
         desc.textContent = soopUser.id
             ? `SOOP 아이디: ${soopUser.id} · 신청란/문의/팬아트 작성 시 닉네임이 자동 입력됩니다.`
             : "신청란·문의·팬아트 작성 시 SOOP 닉네임이 자동 입력됩니다.";
-        userSummary.textContent = `현재 ${soopUser.nickname}님(SOOP)으로 로그인되어 있습니다.`;
+        if (userSummary) userSummary.textContent = `현재 ${soopUser.nickname}님(SOOP)으로 로그인되어 있습니다.`;
     } else if (isSoopOAuthConfigured()) {
         title.textContent = "💙 SOOP Open API 연결 준비됨";
         desc.textContent = "아래 버튼을 누르면 SOOP 공식 로그인 페이지로 안전하게 이동합니다.";
@@ -2417,7 +2463,27 @@ function openSoopLoginModal() {
     guestPanel.hidden = Boolean(soopUser?.nickname);
     userPanel.hidden = !soopUser?.nickname;
     startBtn.disabled = !isSoopOAuthConfigured();
-    modal.hidden = false;
+}
+
+function renderPageSoopPanel() {
+    renderSoopAuthView({
+        statusBox: document.getElementById("pageSoopStatusBox"),
+        guestPanel: document.getElementById("pageSoopGuestPanel"),
+        userPanel: document.getElementById("pageSoopUserPanel"),
+        startBtn: document.getElementById("pageSoopOAuthStartBtn"),
+        userSummary: document.getElementById("pageSoopUserSummary")
+    });
+}
+
+function openSoopLoginModal() {
+    renderSoopAuthView({
+        statusBox: document.getElementById("soopConfigStatusBox"),
+        guestPanel: document.getElementById("soopGuestPanel"),
+        userPanel: document.getElementById("soopUserPanel"),
+        startBtn: document.getElementById("soopOAuthStartBtn"),
+        userSummary: document.getElementById("soopUserSummary")
+    });
+    document.getElementById("soopLoginModal").hidden = false;
 }
 
 function closeSoopLoginModal() {
@@ -2495,20 +2561,15 @@ async function handleSoopOAuthCallback() {
     }
 }
 
-document.getElementById("soopAuthButton").addEventListener("click", openSoopLoginModal);
-document.getElementById("closeSoopLoginModal").addEventListener("click", closeSoopLoginModal);
-document.getElementById("closeSoopGuestBtn").addEventListener("click", closeSoopLoginModal);
-document.getElementById("closeSoopUserBtn").addEventListener("click", closeSoopLoginModal);
-document.getElementById("soopOAuthStartBtn").addEventListener("click", startSoopOAuthLogin);
-document.getElementById("soopLogoutBtn").addEventListener("click", () => {
+function logoutSoopUser() {
     soopUser = null;
     localStorage.removeItem(SOOP_USER_KEY);
     applySoopUserUI();
     closeSoopLoginModal();
     showToast("SOOP 로그아웃되었습니다.");
-});
+}
 
-document.getElementById("soopUnlinkBtn").addEventListener("click", () => {
+function unlinkSoopUser() {
     if (!confirm("SOOP 계정 연동을 해제하고 브라우저에 저장된 로그인 정보(닉네임·아이디·프로필)를 즉시 삭제할까요?")) {
         return;
     }
@@ -2522,7 +2583,17 @@ document.getElementById("soopUnlinkBtn").addEventListener("click", () => {
     applySoopUserUI();
     closeSoopLoginModal();
     showToast("SOOP 연동이 해제되고 저장된 로그인 정보가 삭제되었습니다.");
-});
+}
+
+document.getElementById("closeSoopLoginModal").addEventListener("click", closeSoopLoginModal);
+document.getElementById("closeSoopGuestBtn").addEventListener("click", closeSoopLoginModal);
+document.getElementById("closeSoopUserBtn").addEventListener("click", closeSoopLoginModal);
+document.getElementById("soopOAuthStartBtn").addEventListener("click", startSoopOAuthLogin);
+document.getElementById("pageSoopOAuthStartBtn").addEventListener("click", startSoopOAuthLogin);
+document.getElementById("soopLogoutBtn").addEventListener("click", logoutSoopUser);
+document.getElementById("pageSoopLogoutBtn").addEventListener("click", logoutSoopUser);
+document.getElementById("soopUnlinkBtn").addEventListener("click", unlinkSoopUser);
+document.getElementById("pageSoopUnlinkBtn").addEventListener("click", unlinkSoopUser);
 
 function openPrivacyModal() {
     document.getElementById("privacyModal").hidden = false;
@@ -2533,6 +2604,7 @@ function closePrivacyModal() {
 }
 
 document.getElementById("openPrivacyModalBtn").addEventListener("click", openPrivacyModal);
+document.getElementById("pageSoopPrivacyBtn").addEventListener("click", openPrivacyModal);
 document.getElementById("soopPrivacyLinkBtn").addEventListener("click", () => {
     closeSoopLoginModal();
     openPrivacyModal();
@@ -2545,8 +2617,61 @@ document.getElementById("closePrivacyModal").addEventListener("click", closePriv
 document.getElementById("closePrivacyConfirmBtn").addEventListener("click", closePrivacyModal);
 
 /* ==============================
-   14. 모달 닫기 공통 처리 (배경 클릭 & ESC)
+   14. 모달 닫기 및 드래그 이동 처리
 ============================== */
+
+function resetModalPosition(modalEl) {
+    const content = modalEl?.querySelector(".modal-content");
+    if (content) {
+        content.style.transform = "";
+        delete content.dataset.dx;
+        delete content.dataset.dy;
+    }
+}
+
+function initDraggableModals() {
+    document.querySelectorAll(".modal-content").forEach((content) => {
+        const handle = content.querySelector(":scope > .card-title");
+        if (!handle) return;
+
+        let startX = 0;
+        let startY = 0;
+        let baseX = 0;
+        let baseY = 0;
+        let dragging = false;
+
+        handle.addEventListener("pointerdown", (event) => {
+            if (event.target.closest("button, a, input, select")) return;
+            dragging = true;
+            baseX = Number(content.dataset.dx || 0);
+            baseY = Number(content.dataset.dy || 0);
+            startX = event.clientX;
+            startY = event.clientY;
+            content.classList.add("is-dragging");
+            handle.setPointerCapture?.(event.pointerId);
+        });
+
+        handle.addEventListener("pointermove", (event) => {
+            if (!dragging) return;
+            const dx = baseX + (event.clientX - startX);
+            const dy = baseY + (event.clientY - startY);
+            content.dataset.dx = String(dx);
+            content.dataset.dy = String(dy);
+            content.style.transform = `translate(${dx}px, ${dy}px)`;
+        });
+
+        const stopDrag = () => {
+            if (!dragging) return;
+            dragging = false;
+            content.classList.remove("is-dragging");
+        };
+
+        handle.addEventListener("pointerup", stopDrag);
+        handle.addEventListener("pointercancel", stopDrag);
+    });
+}
+
+initDraggableModals();
 
 document.querySelectorAll(".modal").forEach((modalEl) => {
     modalEl.addEventListener("click", (event) => {
@@ -2556,6 +2681,7 @@ document.querySelectorAll(".modal").forEach((modalEl) => {
             } else {
                 modalEl.hidden = true;
             }
+            resetModalPosition(modalEl);
         }
     });
 });
@@ -2565,6 +2691,7 @@ document.addEventListener("keydown", (event) => {
         closeRandomDrawModal();
         document.querySelectorAll(".modal").forEach((modalEl) => {
             modalEl.hidden = true;
+            resetModalPosition(modalEl);
         });
     }
 });
@@ -2576,7 +2703,8 @@ document.addEventListener("keydown", (event) => {
 renderAllSchedules();
 renderNotices();
 renderFanarts();
+renderPageAdminPanel();
 applySoopUserUI();
-showPage("home");
+showPage(getInitialPageFromUrl(), false);
 handleSoopOAuthCallback();
 initDataLayer();
