@@ -10,6 +10,7 @@ const FANART_KEY = "jerrychu_fanarts";
 const FANART_LIKED_KEY = "jerrychu_fanart_liked";
 const LIVE_KEY = "jerrychu_live_status";
 const LOCAL_ADMIN_SESSION_KEY = "jerrychu_local_admin_session";
+const isPopupWindow = new URLSearchParams(window.location.search).get("popup") === "1";
 
 const CONFIG = window.JERRYCHU_CONFIG || {};
 const today = new Date();
@@ -538,6 +539,7 @@ async function submitAdminLogin(email, password, formEl) {
         renderAllSchedules();
         renderNotices();
         closeAdminModal();
+        notifyAuthSync({ type: "supabase_auth_changed" });
         showToast("관리자 로그인 완료! 이제 일정을 수정할 수 있어요.");
     } else {
         const expected = CONFIG.LOCAL_ADMIN_PASSCODE || "jerrychu1234";
@@ -549,6 +551,7 @@ async function submitAdminLogin(email, password, formEl) {
         restoreLocalAdminSession();
         updateAuthUI();
         closeAdminModal();
+        notifyAuthSync({ type: "local_admin_login" });
         showToast("로컬 관리자 모드가 활성화되었습니다.");
     }
     if (formEl) formEl.reset();
@@ -563,6 +566,7 @@ async function logoutAdmin() {
     currentAdminEmail = "";
     updateAuthUI();
     closeAdminModal();
+    notifyAuthSync({ type: "admin_logout" });
     showToast("관리자 로그아웃되었습니다.");
 }
 
@@ -2554,6 +2558,7 @@ async function handleSoopOAuthCallback() {
         };
         saveLocal(SOOP_USER_KEY, soopUser);
         applySoopUserUI();
+        notifyAuthSync({ type: "soop_auth_changed" });
         showToast(`💙 ${soopUser.nickname}님, SOOP 로그인 완료!`);
     } catch (error) {
         console.error("SOOP OAuth 콜백 오류:", error);
@@ -2566,6 +2571,7 @@ function logoutSoopUser() {
     localStorage.removeItem(SOOP_USER_KEY);
     applySoopUserUI();
     closeSoopLoginModal();
+    notifyAuthSync({ type: "soop_auth_changed" });
     showToast("SOOP 로그아웃되었습니다.");
 }
 
@@ -2582,6 +2588,7 @@ function unlinkSoopUser() {
     });
     applySoopUserUI();
     closeSoopLoginModal();
+    notifyAuthSync({ type: "soop_auth_changed" });
     showToast("SOOP 연동이 해제되고 저장된 로그인 정보가 삭제되었습니다.");
 }
 
@@ -2697,6 +2704,107 @@ document.addEventListener("keydown", (event) => {
 });
 
 /* ==============================
+   14-2. 보조 모니터용 독립 팝업 창 & 창 간 로그인 동기화
+============================== */
+
+const authSyncChannel = typeof BroadcastChannel !== "undefined"
+    ? new BroadcastChannel("jerrychu_auth_sync")
+    : null;
+
+function notifyAuthSync(payload) {
+    try {
+        if (authSyncChannel) {
+            authSyncChannel.postMessage(payload);
+        }
+        if (window.opener && !window.opener.closed) {
+            window.opener.postMessage({ source: "jerrychu_auth_sync", ...payload }, window.location.origin);
+        }
+    } catch {}
+}
+
+async function handleAuthSyncMessage(payload) {
+    if (!payload || !payload.type) return;
+
+    if (payload.type === "local_admin_login") {
+        sessionStorage.setItem(LOCAL_ADMIN_SESSION_KEY, "true");
+        restoreLocalAdminSession();
+        updateAuthUI();
+        showToast("다른 창에서 관리자 로그인이 반영되었습니다.");
+    } else if (payload.type === "admin_logout") {
+        sessionStorage.removeItem(LOCAL_ADMIN_SESSION_KEY);
+        isAdmin = false;
+        currentAdminEmail = "";
+        updateAuthUI();
+        showToast("다른 창에서 관리자 로그아웃되었습니다.");
+    } else if (payload.type === "supabase_auth_changed" && isSupabaseConnected && supabaseClient) {
+        const { data } = await supabaseClient.auth.getSession();
+        applySessionState(data?.session || null);
+        await fetchAllFromSupabase();
+        renderAllSchedules();
+        renderNotices();
+        showToast("다른 창에서 로그인 상태가 동기화되었습니다.");
+    } else if (payload.type === "soop_auth_changed") {
+        soopUser = loadData(SOOP_USER_KEY, null);
+        applySoopUserUI();
+        showToast("다른 창에서 SOOP 로그인 상태가 동기화되었습니다.");
+    }
+}
+
+if (authSyncChannel) {
+    authSyncChannel.addEventListener("message", (event) => {
+        handleAuthSyncMessage(event.data);
+    });
+}
+
+window.addEventListener("message", (event) => {
+    if (event.origin !== window.location.origin && event.origin !== "null") return;
+    if (event.data?.source === "jerrychu_auth_sync") {
+        handleAuthSyncMessage(event.data);
+    }
+});
+
+window.addEventListener("storage", (event) => {
+    if (event.key === SOOP_USER_KEY) {
+        soopUser = loadData(SOOP_USER_KEY, null);
+        applySoopUserUI();
+    }
+});
+
+function openLoginPopupWindow() {
+    const popupUrl = `${window.location.origin}${window.location.pathname}?page=login&popup=1`;
+    const popup = window.open(
+        popupUrl,
+        "jerrychuLoginPopup",
+        "width=540,height=780,resizable=yes,scrollbars=yes"
+    );
+    if (!popup) {
+        showToast("브라우저 팝업 차단을 허용하시면 새 창으로 띄울 수 있어요.");
+        return;
+    }
+    popup.focus();
+}
+
+function initPopupWindowMode() {
+    if (!isPopupWindow) return;
+    document.body.classList.add("is-popup-window");
+    const openBtn = document.getElementById("openLoginPopupBtn");
+    const closeBtn = document.getElementById("closePopupWindowBtn");
+    if (openBtn) openBtn.hidden = true;
+    if (closeBtn) closeBtn.hidden = false;
+}
+
+document.getElementById("openLoginPopupBtn").addEventListener("click", openLoginPopupWindow);
+document.getElementById("openAdminPopupBtn").addEventListener("click", () => {
+    closeAdminModal();
+    openLoginPopupWindow();
+});
+document.getElementById("closePopupWindowBtn").addEventListener("click", () => {
+    window.close();
+});
+
+initPopupWindowMode();
+
+/* ==============================
    15. 초기 실행
 ============================== */
 
@@ -2705,6 +2813,6 @@ renderNotices();
 renderFanarts();
 renderPageAdminPanel();
 applySoopUserUI();
-showPage(getInitialPageFromUrl(), false);
+showPage(isPopupWindow ? "login" : getInitialPageFromUrl(), false);
 handleSoopOAuthCallback();
 initDataLayer();

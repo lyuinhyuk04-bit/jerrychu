@@ -406,6 +406,8 @@
                 <p>방문자 SOOP 로그인과 관리자 로그인을 구분하여 안전하게 이용할 수 있어요.</p>
             </div>
             <div class="page-heading-actions">
+                <button id="openLoginPopupBtn" class="primary-button small-btn" type="button" title="보조 모니터로 옮길 수 있는 독립 창 열기">↗ 새 창으로 띄우기</button>
+                <button id="closePopupWindowBtn" class="secondary-button small-btn" type="button" hidden>✕ 창 닫기</button>
                 <button class="secondary-button" type="button" data-page="home">← 홈으로</button>
             </div>
         </div>
@@ -629,7 +631,10 @@
     <div class="modal-content glass-modal" role="dialog" aria-modal="true" aria-labelledby="adminModalTitle">
         <div class="card-title">
             <h2 id="adminModalTitle">관리자 인증</h2>
-            <button id="closeAdminModal" class="close-button" type="button" aria-label="닫기">✕</button>
+            <div class="card-actions">
+                <button id="openAdminPopupBtn" class="mini-pill-button" type="button" title="새 창으로 분리해 보조 모니터로 이동">↗ 새 창</button>
+                <button id="closeAdminModal" class="close-button" type="button" aria-label="닫기">✕</button>
+            </div>
         </div>
 
         <div id="connectionStatusBox" class="connection-box"></div>

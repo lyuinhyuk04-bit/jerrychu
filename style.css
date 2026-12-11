@@ -1800,6 +1800,21 @@ button {
     }
 }
 
+/* 보조 모니터용 독립 팝업 창 모드 */
+body.is-popup-window .topbar,
+body.is-popup-window footer {
+    display: none;
+}
+
+body.is-popup-window .page {
+    width: 94%;
+    margin: 14px auto;
+}
+
+body.is-popup-window .login-grid {
+    grid-template-columns: 1fr;
+}
+
 .empty-state {
     padding: 28px 14px;
     text-align: center;
