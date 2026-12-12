@@ -31,8 +31,9 @@ let editingNoticeId = null;
 let supabaseClient = null;
 let isSupabaseConnected = false;
 let isAdmin = false;
+let isOwner = false;
 let currentAdminEmail = "";
-let currentMember = null; // { id, nickname, role: "member" | "admin" }
+let currentMember = null; // { id, nickname, role: "member" | "admin" | "owner" }
 let authModalTab = "login"; // "login" | "signup" | "owner"
 let allProfilesCache = [];
 
@@ -298,6 +299,7 @@ async function initDataLayer() {
 async function applySessionState(session) {
     if (!session?.user) {
         currentMember = null;
+        isOwner = false;
         isAdmin = false;
         currentAdminEmail = "";
         allProfilesCache = [];
@@ -305,6 +307,7 @@ async function applySessionState(session) {
         return;
     }
 
+    const emailLower = (session.user.email || "").toLowerCase();
     const fallbackNick = session.user.user_metadata?.soop_nickname || session.user.email || "회원";
     let role = "member";
     let nickname = fallbackNick;
@@ -319,25 +322,25 @@ async function applySessionState(session) {
         if (profile) {
             nickname = profile.soop_nickname || fallbackNick;
             role = profile.role || "member";
-        } else {
-            // 기존 Supabase Auth 관리자 계정 호환 (이메일 직접 로그인 등)
-            if (session.user.email && !session.user.email.endsWith("@jerrychu.app")) {
-                role = "admin";
-            }
+        } else if (emailLower && !emailLower.endsWith("@member.jerrychu.app") && !emailLower.endsWith("@jerrychu.app")) {
+            // 기존 Supabase 대시보드에서 직접 만든 운영자 이메일 계정 호환
+            role = "owner";
         }
     }
 
     currentMember = { id: session.user.id, nickname, role };
-    isAdmin = role === "admin";
+    isOwner = role === "owner";
+    isAdmin = role === "admin" || role === "owner";
     currentAdminEmail = nickname;
     updateAuthUI();
 
     if (isAdmin && isSupabaseConnected) {
-        await Promise.all([
+        const tasks = [
             fetchApplicationsFromSupabase(),
-            fetchInquiriesFromSupabase(),
-            fetchProfilesFromSupabase()
-        ]);
+            fetchInquiriesFromSupabase()
+        ];
+        if (isOwner) tasks.push(fetchProfilesFromSupabase());
+        await Promise.all(tasks);
     }
 }
 
@@ -354,23 +357,24 @@ function restoreLocalAdminSession() {
     if (memberSession?.nickname) {
         const users = loadData(LOCAL_USERS_KEY, []);
         const matched = users.find((u) => u.nickname.toLowerCase() === memberSession.nickname.toLowerCase());
-        const designated = loadData(LOCAL_DESIGNATED_ADMINS_KEY, []);
-        const isPreDesignated = designated.some((n) => n.toLowerCase() === memberSession.nickname.toLowerCase());
-        const resolvedRole = matched ? matched.role : (isPreDesignated ? "admin" : memberSession.role || "member");
+        const resolvedRole = matched?.role === "admin" ? "admin" : "member";
         currentMember = { id: matched?.id || "local", nickname: matched?.nickname || memberSession.nickname, role: resolvedRole };
+        isOwner = false;
         isAdmin = resolvedRole === "admin";
         currentAdminEmail = currentMember.nickname;
         return;
     }
 
     if (sessionStorage.getItem(LOCAL_ADMIN_SESSION_KEY) === "true") {
-        currentMember = { id: "owner", nickname: "운영자", role: "admin" };
+        currentMember = { id: "owner", nickname: "운영자", role: "owner" };
+        isOwner = true;
         isAdmin = true;
         currentAdminEmail = "운영자";
         return;
     }
 
     currentMember = null;
+    isOwner = false;
     isAdmin = false;
     currentAdminEmail = "";
 }
@@ -456,7 +460,7 @@ async function fetchInquiriesFromSupabase() {
 }
 
 async function fetchProfilesFromSupabase() {
-    if (!supabaseClient || !isAdmin) return;
+    if (!supabaseClient || !isOwner) return;
     const { data, error } = await supabaseClient
         .from("profiles")
         .select("id, soop_nickname, role, created_at")
@@ -556,8 +560,13 @@ function updateAuthUI() {
     const syncFooter = document.getElementById("syncModeFooter");
 
     adminBtn.classList.toggle("is-admin", isAdmin);
-    if (isAdmin) {
+    if (isOwner) {
         adminIcon.textContent = "👑";
+        adminLabel.textContent = currentMember?.nickname && currentMember.nickname !== "운영자"
+            ? `${currentMember.nickname} (운영자)`
+            : "운영자";
+    } else if (isAdmin) {
+        adminIcon.textContent = "🛡️";
         adminLabel.textContent = currentMember?.nickname ? `${currentMember.nickname} (관리자)` : "관리자 ON";
     } else if (currentMember?.nickname) {
         adminIcon.textContent = "👤";
@@ -578,6 +587,10 @@ function updateAuthUI() {
             ? "Supabase 실시간 공유 연결됨"
             : "로컬 저장 모드 (공유 저장소는 supabase-config.js 설정 필요)";
     }
+
+    document.querySelectorAll(".owner-only").forEach((el) => {
+        el.hidden = !isOwner;
+    });
 
     document.querySelectorAll(".admin-only").forEach((el) => {
         el.hidden = !isAdmin;
@@ -670,15 +683,15 @@ function renderAuthModalView() {
     if (isSupabaseConnected) {
         title.textContent = "☁️ Supabase 회원 · 공유 저장소 연결됨";
         desc.textContent = isLogged
-            ? `${currentMember?.nickname || currentAdminEmail} · ${isAdmin ? "👑 관리자 권한" : "일반 회원"}`
-            : "SOOP 닉네임과 비밀번호로 회원가입 및 로그인할 수 있습니다. (관리자 지정은 운영자가 직접 설정합니다.)";
+            ? `${currentMember?.nickname || currentAdminEmail} · ${isOwner ? "👑 운영자 (권한 지정 가능)" : (isAdmin ? "🛡️ 지정 관리자" : "일반 회원")}`
+            : "SOOP 닉네임과 비밀번호로 회원가입 및 로그인할 수 있습니다. (가입 후 권한 부여는 운영자만 가능)";
     } else {
         title.textContent = "💾 현재 로컬 저장 모드 (Supabase 미연결)";
         desc.textContent = isLogged
-            ? `${currentMember?.nickname || "운영자"} · ${isAdmin ? "👑 관리자 권한 (일정 수정 및 관리자 지정 가능)" : "일반 회원"}`
-            : "SOOP 닉네임과 비밀번호로 가입·로그인할 수 있습니다. 초기 운영자 권한이 필요하면 '👑 운영자 인증' 탭을 이용해 주세요.";
+            ? `${currentMember?.nickname || "운영자"} · ${isOwner ? "👑 운영자 (일정 수정 및 회원 권한 지정 가능)" : (isAdmin ? "🛡️ 지정 관리자 (일정·공지 관리)" : "일반 회원")}`
+            : "SOOP 닉네임과 비밀번호로 가입·로그인할 수 있습니다. 회원에게 권한을 주려면 '👑 운영자 인증' 탭으로 로그인해 주세요.";
         if (localHint) {
-            localHint.textContent = "테스트용 초기 운영자 비밀번호는 supabase-config.js의 LOCAL_ADMIN_PASSCODE에서 변경할 수 있습니다.";
+            localHint.textContent = "운영자 인증 비밀번호는 supabase-config.js의 LOCAL_ADMIN_PASSCODE에서 설정합니다.";
         }
     }
 
@@ -691,14 +704,16 @@ function renderAuthModalView() {
         sessionInfo.append(
             "현재 ",
             strong,
-            isAdmin
-                ? "님(👑 관리자)으로 로그인되어 있습니다. 일정표·공지·방송 설정 및 회원 관리자 지정이 가능합니다."
-                : "님(일반 회원)으로 로그인되어 있습니다. 신청란·팬아트·문의를 자유롭게 이용하실 수 있어요!"
+            isOwner
+                ? "님(👑 운영자)으로 로그인되어 있습니다. 일정표·공지·방송 설정 및 가입 회원의 관리자 권한 지정/해제가 가능합니다."
+                : (isAdmin
+                    ? "님(🛡️ 지정 관리자)으로 로그인되어 있습니다. 일정표·공지·방송 설정 관리가 가능하며, 다른 회원의 권한 변경은 운영자만 할 수 있습니다."
+                    : "님(일반 회원)으로 로그인되어 있습니다. 신청란·팬아트·문의를 자유롭게 이용하실 수 있어요!")
         );
     }
 
     setAuthModalTab(authModalTab);
-    if (isAdmin) {
+    if (isOwner) {
         if (isSupabaseConnected) fetchProfilesFromSupabase();
         renderMemberRoleList();
     }
@@ -764,25 +779,23 @@ async function submitMemberSignup(nickname, password, passwordConfirm, formEl) {
         return;
     }
 
-    const designated = loadData(LOCAL_DESIGNATED_ADMINS_KEY, []);
-    const initialRole = designated.some((n) => n.toLowerCase() === cleanNick.toLowerCase()) ? "admin" : "member";
     const passwordHash = await hashPassword(password);
 
     const newUser = {
         id: `u_${Date.now()}`,
         nickname: cleanNick,
         passwordHash,
-        role: initialRole,
+        role: "member",
         createdAt: new Date().toISOString()
     };
     users.unshift(newUser);
     saveLocal(LOCAL_USERS_KEY, users);
 
-    sessionStorage.setItem(LOCAL_MEMBER_SESSION_KEY, JSON.stringify({ nickname: cleanNick, role: initialRole }));
+    sessionStorage.setItem(LOCAL_MEMBER_SESSION_KEY, JSON.stringify({ nickname: cleanNick, role: "member" }));
     restoreLocalAdminSession();
     updateAuthUI();
     renderAuthModalView();
-    notifyAuthSync({ type: "local_member_login", nickname: cleanNick, role: initialRole });
+    notifyAuthSync({ type: "local_member_login", nickname: cleanNick, role: "member" });
     showToast(`✨ ${cleanNick}님, 회원가입이 완료되었습니다!`);
     if (formEl) formEl.reset();
 }
@@ -822,14 +835,7 @@ async function submitAdminLogin(nicknameOrEmail, password, formEl) {
             return;
         }
 
-        const designated = loadData(LOCAL_DESIGNATED_ADMINS_KEY, []);
-        const isPreDesignated = designated.some((n) => n.toLowerCase() === matched.nickname.toLowerCase());
-        const resolvedRole = isPreDesignated ? "admin" : matched.role;
-        if (resolvedRole !== matched.role) {
-            matched.role = resolvedRole;
-            saveLocal(LOCAL_USERS_KEY, users);
-        }
-
+        const resolvedRole = matched.role === "admin" ? "admin" : "member";
         sessionStorage.setItem(LOCAL_MEMBER_SESSION_KEY, JSON.stringify({ nickname: matched.nickname, role: resolvedRole }));
         restoreLocalAdminSession();
         updateAuthUI();
@@ -859,12 +865,16 @@ async function submitOwnerPasscodeLogin(passcode, formEl) {
 }
 
 async function setMemberRoleByNickname(targetNickname, nextRole) {
-    if (!isAdmin) return;
+    if (!isOwner) {
+        showToast("권한 부여 및 해제는 운영자만 할 수 있습니다.");
+        return;
+    }
     const cleanNick = targetNickname.trim();
     if (!cleanNick) {
         showToast("SOOP 닉네임을 입력해 주세요.");
         return;
     }
+    const normalizedRole = nextRole === "admin" ? "admin" : "member";
 
     if (isSupabaseConnected && supabaseClient) {
         const { data: target, error: findErr } = await supabaseClient
@@ -877,56 +887,38 @@ async function setMemberRoleByNickname(targetNickname, nextRole) {
             showToast(`'${cleanNick}' 회원을 찾을 수 없습니다. 먼저 회원가입이 필요합니다.`);
             return;
         }
+        if (target.role === "owner") {
+            showToast("운영자 본인 권한은 여기서 변경할 수 없습니다.");
+            return;
+        }
 
         const { error: updErr } = await supabaseClient
             .from("profiles")
-            .update({ role: nextRole })
+            .update({ role: normalizedRole })
             .eq("id", target.id);
 
         if (updErr) {
-            showToast("권한 변경 중 오류가 발생했습니다.");
+            showToast("권한 변경 중 오류가 발생했습니다. (운영자 권한 확인 필요)");
             return;
         }
 
         await fetchProfilesFromSupabase();
-        if (currentMember && currentMember.id === target.id) {
-            currentMember.role = nextRole;
-            isAdmin = nextRole === "admin";
-            updateAuthUI();
-        }
         notifyAuthSync({ type: "supabase_auth_changed" });
-        showToast(`'${target.soop_nickname}'님을 ${nextRole === "admin" ? "👑 관리자로 지정" : "일반 회원으로 변경"}했습니다.`);
+        showToast(`'${target.soop_nickname}'님을 ${normalizedRole === "admin" ? "🛡️ 관리자로 지정" : "일반 회원으로 변경"}했습니다.`);
         return;
     }
 
     const users = loadData(LOCAL_USERS_KEY, []);
-    let designated = loadData(LOCAL_DESIGNATED_ADMINS_KEY, []);
     const matched = users.find((u) => u.nickname.toLowerCase() === cleanNick.toLowerCase());
 
-    if (nextRole === "admin") {
-        if (!designated.some((n) => n.toLowerCase() === cleanNick.toLowerCase())) {
-            designated.push(cleanNick);
-        }
-    } else {
-        designated = designated.filter((n) => n.toLowerCase() !== cleanNick.toLowerCase());
+    if (!matched) {
+        showToast(`가입된 '${cleanNick}' 회원을 찾을 수 없습니다. 먼저 회원가입을 완료한 회원에게만 권한을 줄 수 있어요.`);
+        return;
     }
-    saveLocal(LOCAL_DESIGNATED_ADMINS_KEY, designated);
 
-    if (matched) {
-        matched.role = nextRole;
-        saveLocal(LOCAL_USERS_KEY, users);
-        if (currentMember && currentMember.nickname.toLowerCase() === matched.nickname.toLowerCase()) {
-            currentMember.role = nextRole;
-            isAdmin = nextRole === "admin";
-            sessionStorage.setItem(LOCAL_MEMBER_SESSION_KEY, JSON.stringify({ nickname: matched.nickname, role: nextRole }));
-            updateAuthUI();
-        }
-        showToast(`'${matched.nickname}'님을 ${nextRole === "admin" ? "👑 관리자로 지정" : "일반 회원으로 변경"}했습니다.`);
-    } else if (nextRole === "admin") {
-        showToast(`'${cleanNick}' 닉네임을 관리자로 예약 지정했습니다. (해당 닉네임으로 가입 시 바로 관리자 적용)`);
-    } else {
-        showToast(`'${cleanNick}' 관리자 예약을 해제했습니다.`);
-    }
+    matched.role = normalizedRole;
+    saveLocal(LOCAL_USERS_KEY, users);
+    showToast(`'${matched.nickname}'님을 ${normalizedRole === "admin" ? "🛡️ 관리자로 지정" : "일반 회원으로 변경"}했습니다.`);
 
     renderMemberRoleList();
     renderAuthModalView();
@@ -936,34 +928,26 @@ function renderMemberRoleList() {
     const container = document.getElementById("memberRoleList");
     if (!container) return;
     container.innerHTML = "";
-    if (!isAdmin) return;
+    if (!isOwner) return;
 
     let rows = [];
     if (isSupabaseConnected) {
         rows = allProfilesCache.map((p) => ({
             nickname: p.soop_nickname,
-            role: p.role,
-            pending: false
+            role: p.role
         }));
     } else {
         const users = loadData(LOCAL_USERS_KEY, []);
-        const designated = loadData(LOCAL_DESIGNATED_ADMINS_KEY, []);
         rows = users.map((u) => ({
             nickname: u.nickname,
-            role: u.role,
-            pending: false
+            role: u.role === "admin" ? "admin" : "member"
         }));
-        designated.forEach((nick) => {
-            if (!rows.some((r) => r.nickname.toLowerCase() === nick.toLowerCase())) {
-                rows.push({ nickname: nick, role: "admin", pending: true });
-            }
-        });
     }
 
     if (rows.length === 0) {
         const empty = document.createElement("div");
         empty.className = "empty-state";
-        empty.textContent = "가입된 회원이 아직 없습니다. 위 입력란에서 SOOP 닉네임으로 미리 지정할 수 있어요.";
+        empty.textContent = "아직 회원가입한 회원이 없습니다. 회원이 SOOP 닉네임으로 가입하면 이곳에서 권한을 줄 수 있어요.";
         container.appendChild(empty);
         return;
     }
@@ -976,8 +960,16 @@ function renderMemberRoleList() {
         info.className = "management-item-info";
 
         const badge = document.createElement("span");
-        badge.className = member.role === "admin" ? "notice-pin-tag" : "status-badge";
-        badge.textContent = member.role === "admin" ? (member.pending ? "👑 관리자 예약" : "👑 관리자") : "일반 회원";
+        if (member.role === "owner") {
+            badge.className = "notice-pin-tag";
+            badge.textContent = "👑 운영자 (나)";
+        } else if (member.role === "admin") {
+            badge.className = "notice-pin-tag";
+            badge.textContent = "🛡️ 관리자";
+        } else {
+            badge.className = "status-badge";
+            badge.textContent = "일반 회원";
+        }
 
         const nameEl = document.createElement("strong");
         nameEl.textContent = member.nickname;
@@ -987,16 +979,18 @@ function renderMemberRoleList() {
         const actions = document.createElement("div");
         actions.className = "management-item-actions";
 
-        const toggleBtn = document.createElement("button");
-        toggleBtn.type = "button";
-        const willMakeAdmin = member.role !== "admin";
-        toggleBtn.className = willMakeAdmin ? "primary-button small-btn" : "delete-button small-btn";
-        toggleBtn.textContent = willMakeAdmin ? "관리자 지정" : "해제";
-        toggleBtn.addEventListener("click", () => {
-            setMemberRoleByNickname(member.nickname, willMakeAdmin ? "admin" : "member");
-        });
+        if (member.role !== "owner") {
+            const toggleBtn = document.createElement("button");
+            toggleBtn.type = "button";
+            const willMakeAdmin = member.role !== "admin";
+            toggleBtn.className = willMakeAdmin ? "primary-button small-btn" : "delete-button small-btn";
+            toggleBtn.textContent = willMakeAdmin ? "관리자 지정" : "해제";
+            toggleBtn.addEventListener("click", () => {
+                setMemberRoleByNickname(member.nickname, willMakeAdmin ? "admin" : "member");
+            });
+            actions.appendChild(toggleBtn);
+        }
 
-        actions.appendChild(toggleBtn);
         item.append(info, actions);
         container.appendChild(item);
     });
@@ -1009,6 +1003,7 @@ async function logoutAdmin() {
     sessionStorage.removeItem(LOCAL_ADMIN_SESSION_KEY);
     sessionStorage.removeItem(LOCAL_MEMBER_SESSION_KEY);
     currentMember = null;
+    isOwner = false;
     isAdmin = false;
     currentAdminEmail = "";
     allProfilesCache = [];
@@ -3269,6 +3264,7 @@ async function handleAuthSyncMessage(payload) {
         sessionStorage.removeItem(LOCAL_ADMIN_SESSION_KEY);
         sessionStorage.removeItem(LOCAL_MEMBER_SESSION_KEY);
         currentMember = null;
+        isOwner = false;
         isAdmin = false;
         currentAdminEmail = "";
         updateAuthUI();

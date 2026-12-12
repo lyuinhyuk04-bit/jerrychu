@@ -666,15 +666,15 @@
         <div id="adminSessionPanel" class="admin-session-panel" hidden>
             <p id="sessionUserInfo" class="session-active-text"></p>
 
-            <!-- 관리자 전용: 회원 관리자 지정 패널 -->
-            <div id="memberRoleSection" class="member-role-section admin-only" hidden>
+            <!-- 운영자 전용: 회원 권한 지정 패널 -->
+            <div id="memberRoleSection" class="member-role-section owner-only" hidden>
                 <div class="member-role-header">
-                    <h3>👑 관리자 권한 지정</h3>
-                    <span class="role-hint">원하는 회원의 SOOP 닉네임에 관리자 권한을 주거나 해제할 수 있어요</span>
+                    <h3>👑 회원 권한 지정 (운영자 전용)</h3>
+                    <span class="role-hint">회원가입한 회원의 관리자 권한은 운영자 본인만 직접 주거나 해제할 수 있어요</span>
                 </div>
 
                 <div class="designate-row">
-                    <input id="designateNicknameInput" type="text" placeholder="관리자로 지정할 SOOP 닉네임" maxlength="30">
+                    <input id="designateNicknameInput" type="text" placeholder="권한을 줄 회원의 SOOP 닉네임" maxlength="30">
                     <button id="designateAdminBtn" class="primary-button small-btn" type="button">지정</button>
                 </div>
 
