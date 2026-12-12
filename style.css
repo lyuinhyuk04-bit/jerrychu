@@ -2086,6 +2086,55 @@ label {
     margin: 0 0 16px;
 }
 
+.auth-modal {
+    width: min(540px, 100%);
+}
+
+.auth-tabs {
+    margin-bottom: 16px;
+}
+
+.member-role-section {
+    margin: 14px 0 18px;
+    padding: 14px 16px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(226, 200, 255, 0.24);
+}
+
+.member-role-header {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin-bottom: 12px;
+}
+
+.member-role-header h3 {
+    margin: 0;
+    font-size: 14.5px;
+    font-weight: 800;
+    color: #efe1ff;
+}
+
+.designate-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.designate-row input {
+    margin: 0;
+    flex: 1;
+    padding: 9px 12px;
+}
+
+.member-role-list {
+    max-height: 210px;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
 /* 토스트 알림 */
 .toast-container {
     position: fixed;

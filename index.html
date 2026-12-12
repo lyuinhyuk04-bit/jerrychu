@@ -101,9 +101,9 @@
             <span id="soopAuthLabel">SOOP 로그인</span>
         </button>
 
-        <button id="adminAuthButton" class="admin-pill" type="button" title="관리자 인증 및 동기화 상태">
-            <span id="adminAuthIcon" aria-hidden="true">🔒</span>
-            <span id="adminAuthLabel">관리자</span>
+        <button id="adminAuthButton" class="admin-pill" type="button" title="회원 로그인 · 회원가입 및 관리자 지정">
+            <span id="adminAuthIcon" aria-hidden="true">👤</span>
+            <span id="adminAuthLabel">로그인 / 회원가입</span>
         </button>
     </div>
 </header>
@@ -603,11 +603,11 @@
     </div>
 </div>
 
-<!-- ==================== 모달 6: 관리자 인증 & Supabase 상태 ==================== -->
+<!-- ==================== 모달 6: 회원 로그인 · 회원가입 · 관리자 지정 ==================== -->
 <div id="adminModal" class="modal" hidden>
-    <div class="modal-content glass-modal" role="dialog" aria-modal="true" aria-labelledby="adminModalTitle">
+    <div class="modal-content glass-modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="adminModalTitle">
         <div class="card-title">
-            <h2 id="adminModalTitle">관리자 인증</h2>
+            <h2 id="adminModalTitle">👤 로그인 / 회원가입</h2>
             <div class="card-actions">
                 <button id="openAdminPopupBtn" class="mini-pill-button" type="button" title="새 창으로 분리해 보조 모니터로 이동">↗ 새 창</button>
                 <button id="closeAdminModal" class="close-button" type="button" aria-label="닫기">✕</button>
@@ -616,24 +616,71 @@
 
         <div id="connectionStatusBox" class="connection-box"></div>
 
+        <div id="authModalTabs" class="filter-pills auth-tabs">
+            <button id="authTabLoginBtn" class="filter-pill active" type="button">로그인</button>
+            <button id="authTabSignupBtn" class="filter-pill" type="button">회원가입</button>
+            <button id="authTabOwnerBtn" class="filter-pill" type="button">👑 운영자 인증</button>
+        </div>
+
+        <!-- 일반/회원 로그인 폼 (SOOP 닉네임 + 비밀번호) -->
         <form id="adminLoginForm">
-            <div id="supabaseAuthFields">
-                <label for="adminEmail">관리자 이메일</label>
-                <input id="adminEmail" type="email" placeholder="admin@example.com" autocomplete="username">
-            </div>
+            <label for="authLoginNickname">SOOP 닉네임</label>
+            <input id="authLoginNickname" type="text" placeholder="SOOP 닉네임을 입력해 주세요" maxlength="30" autocomplete="username" required>
 
-            <label for="adminPassword">관리자 비밀번호</label>
+            <label for="adminPassword">비밀번호</label>
             <input id="adminPassword" type="password" placeholder="비밀번호를 입력해 주세요" autocomplete="current-password" required>
-
-            <p id="localAuthHint" class="auth-hint" hidden></p>
 
             <div class="modal-buttons">
                 <button type="submit" class="primary-button">🔓 로그인</button>
             </div>
         </form>
 
+        <!-- 회원가입 폼 (SOOP 닉네임 + 비밀번호) -->
+        <form id="signupForm" hidden>
+            <label for="signupNickname">SOOP 닉네임</label>
+            <input id="signupNickname" type="text" placeholder="사용하실 SOOP 닉네임을 입력해 주세요" maxlength="30" required>
+
+            <label for="signupPassword">비밀번호 (6자 이상)</label>
+            <input id="signupPassword" type="password" placeholder="6자 이상 입력해 주세요" minlength="6" autocomplete="new-password" required>
+
+            <label for="signupPasswordConfirm">비밀번호 확인</label>
+            <input id="signupPasswordConfirm" type="password" placeholder="비밀번호를 한 번 더 입력해 주세요" minlength="6" autocomplete="new-password" required>
+
+            <div class="modal-buttons">
+                <button type="submit" class="primary-button">✨ 회원가입</button>
+            </div>
+        </form>
+
+        <!-- 로컬 모드 초기 운영자 인증 폼 (Supabase 미연결 시) -->
+        <form id="ownerPasscodeForm" hidden>
+            <label for="ownerPasscodeInput">운영자 인증 비밀번호</label>
+            <input id="ownerPasscodeInput" type="password" placeholder="supabase-config.js의 LOCAL_ADMIN_PASSCODE" autocomplete="current-password" required>
+            <p id="localAuthHint" class="auth-hint"></p>
+
+            <div class="modal-buttons">
+                <button type="submit" class="primary-button">👑 운영자 인증</button>
+            </div>
+        </form>
+
+        <!-- 로그인 완료 패널 -->
         <div id="adminSessionPanel" class="admin-session-panel" hidden>
-            <p class="session-active-text">현재 <strong>관리자 권한</strong>으로 로그인되어 있습니다. 일정·공지·방송 상태를 직접 수정할 수 있어요.</p>
+            <p id="sessionUserInfo" class="session-active-text"></p>
+
+            <!-- 관리자 전용: 회원 관리자 지정 패널 -->
+            <div id="memberRoleSection" class="member-role-section admin-only" hidden>
+                <div class="member-role-header">
+                    <h3>👑 관리자 권한 지정</h3>
+                    <span class="role-hint">원하는 회원의 SOOP 닉네임에 관리자 권한을 주거나 해제할 수 있어요</span>
+                </div>
+
+                <div class="designate-row">
+                    <input id="designateNicknameInput" type="text" placeholder="관리자로 지정할 SOOP 닉네임" maxlength="30">
+                    <button id="designateAdminBtn" class="primary-button small-btn" type="button">지정</button>
+                </div>
+
+                <div id="memberRoleList" class="management-list member-role-list"></div>
+            </div>
+
             <div class="modal-buttons">
                 <button id="syncRefreshBtn" class="secondary-button" type="button">↻ 데이터 새로고침</button>
                 <button id="adminLogoutBtn" class="delete-button" type="button">로그아웃</button>

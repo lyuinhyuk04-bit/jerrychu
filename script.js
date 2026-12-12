@@ -10,6 +10,9 @@ const FANART_KEY = "jerrychu_fanarts";
 const FANART_LIKED_KEY = "jerrychu_fanart_liked";
 const LIVE_KEY = "jerrychu_live_status";
 const LOCAL_ADMIN_SESSION_KEY = "jerrychu_local_admin_session";
+const LOCAL_USERS_KEY = "jerrychu_local_users";
+const LOCAL_DESIGNATED_ADMINS_KEY = "jerrychu_designated_admins";
+const LOCAL_MEMBER_SESSION_KEY = "jerrychu_local_member_session";
 const popupParam = new URLSearchParams(window.location.search).get("popup");
 const isPopupWindow = popupParam === "1" || popupParam === "login" || popupParam === "admin";
 
@@ -29,6 +32,9 @@ let supabaseClient = null;
 let isSupabaseConnected = false;
 let isAdmin = false;
 let currentAdminEmail = "";
+let currentMember = null; // { id, nickname, role: "member" | "admin" }
+let authModalTab = "login"; // "login" | "signup" | "owner"
+let allProfilesCache = [];
 
 /* 기존 11월 일정 데이터 보존 + 첫 실행 시 현재 월(12월) 기본 표시용 시드 */
 const defaultSchedules = {
@@ -289,19 +295,84 @@ async function initDataLayer() {
     await refreshLiveStatus();
 }
 
-function applySessionState(session) {
-    isAdmin = Boolean(session?.user);
-    currentAdminEmail = session?.user?.email || "";
+async function applySessionState(session) {
+    if (!session?.user) {
+        currentMember = null;
+        isAdmin = false;
+        currentAdminEmail = "";
+        allProfilesCache = [];
+        updateAuthUI();
+        return;
+    }
+
+    const fallbackNick = session.user.user_metadata?.soop_nickname || session.user.email || "회원";
+    let role = "member";
+    let nickname = fallbackNick;
+
+    if (supabaseClient) {
+        const { data: profile } = await supabaseClient
+            .from("profiles")
+            .select("id, soop_nickname, role")
+            .eq("id", session.user.id)
+            .maybeSingle();
+
+        if (profile) {
+            nickname = profile.soop_nickname || fallbackNick;
+            role = profile.role || "member";
+        } else {
+            // 기존 Supabase Auth 관리자 계정 호환 (이메일 직접 로그인 등)
+            if (session.user.email && !session.user.email.endsWith("@jerrychu.app")) {
+                role = "admin";
+            }
+        }
+    }
+
+    currentMember = { id: session.user.id, nickname, role };
+    isAdmin = role === "admin";
+    currentAdminEmail = nickname;
     updateAuthUI();
+
     if (isAdmin && isSupabaseConnected) {
-        fetchApplicationsFromSupabase();
-        fetchInquiriesFromSupabase();
+        await Promise.all([
+            fetchApplicationsFromSupabase(),
+            fetchInquiriesFromSupabase(),
+            fetchProfilesFromSupabase()
+        ]);
     }
 }
 
 function restoreLocalAdminSession() {
-    isAdmin = sessionStorage.getItem(LOCAL_ADMIN_SESSION_KEY) === "true";
-    currentAdminEmail = isAdmin ? "로컬 관리자" : "";
+    const memberSession = (() => {
+        try {
+            const raw = sessionStorage.getItem(LOCAL_MEMBER_SESSION_KEY);
+            return raw ? JSON.parse(raw) : null;
+        } catch {
+            return null;
+        }
+    })();
+
+    if (memberSession?.nickname) {
+        const users = loadData(LOCAL_USERS_KEY, []);
+        const matched = users.find((u) => u.nickname.toLowerCase() === memberSession.nickname.toLowerCase());
+        const designated = loadData(LOCAL_DESIGNATED_ADMINS_KEY, []);
+        const isPreDesignated = designated.some((n) => n.toLowerCase() === memberSession.nickname.toLowerCase());
+        const resolvedRole = matched ? matched.role : (isPreDesignated ? "admin" : memberSession.role || "member");
+        currentMember = { id: matched?.id || "local", nickname: matched?.nickname || memberSession.nickname, role: resolvedRole };
+        isAdmin = resolvedRole === "admin";
+        currentAdminEmail = currentMember.nickname;
+        return;
+    }
+
+    if (sessionStorage.getItem(LOCAL_ADMIN_SESSION_KEY) === "true") {
+        currentMember = { id: "owner", nickname: "운영자", role: "admin" };
+        isAdmin = true;
+        currentAdminEmail = "운영자";
+        return;
+    }
+
+    currentMember = null;
+    isAdmin = false;
+    currentAdminEmail = "";
 }
 
 async function fetchAllFromSupabase() {
@@ -384,6 +455,19 @@ async function fetchInquiriesFromSupabase() {
     }
 }
 
+async function fetchProfilesFromSupabase() {
+    if (!supabaseClient || !isAdmin) return;
+    const { data, error } = await supabaseClient
+        .from("profiles")
+        .select("id, soop_nickname, role, created_at")
+        .order("created_at", { ascending: false });
+
+    if (!error && Array.isArray(data)) {
+        allProfilesCache = data;
+        renderMemberRoleList();
+    }
+}
+
 async function fetchApplicationsFromSupabase() {
     if (!supabaseClient || !isAdmin) return;
     const { data, error } = await supabaseClient
@@ -432,7 +516,7 @@ function subscribeSupabaseRealtime() {
 ============================== */
 
 function isMemberLoggedIn() {
-    return Boolean(soopUser?.nickname) || isAdmin;
+    return Boolean(soopUser?.nickname) || Boolean(currentMember?.nickname) || isAdmin;
 }
 
 function updateMemberAccessUI() {
@@ -472,8 +556,16 @@ function updateAuthUI() {
     const syncFooter = document.getElementById("syncModeFooter");
 
     adminBtn.classList.toggle("is-admin", isAdmin);
-    adminIcon.textContent = isAdmin ? "🔓" : "🔒";
-    adminLabel.textContent = isAdmin ? "관리자 ON" : "관리자";
+    if (isAdmin) {
+        adminIcon.textContent = "👑";
+        adminLabel.textContent = currentMember?.nickname ? `${currentMember.nickname} (관리자)` : "관리자 ON";
+    } else if (currentMember?.nickname) {
+        adminIcon.textContent = "👤";
+        adminLabel.textContent = currentMember.nickname;
+    } else {
+        adminIcon.textContent = "👤";
+        adminLabel.textContent = "로그인 / 회원가입";
+    }
 
     if (roleHint) {
         roleHint.textContent = isAdmin
@@ -496,50 +588,125 @@ function updateAuthUI() {
     });
 
     updateMemberAccessUI();
+    prefillSoopNickname();
     renderScheduleManagement();
     renderNotices();
     renderApplications();
     renderInquiries();
     renderFanarts();
+    renderMemberRoleList();
 }
 
-function renderAdminAuthView({ statusBox, loginForm, sessionPanel, supabaseFields, localHint }) {
-    if (!statusBox || !loginForm || !sessionPanel) return;
+function nicknameToSyntheticEmail(nickname) {
+    const normalized = nickname.trim().toLowerCase();
+    const bytes = new TextEncoder().encode(normalized);
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    return `u_${hex}@member.jerrychu.app`;
+}
+
+async function hashPassword(password) {
+    try {
+        if (window.crypto?.subtle) {
+            const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(password));
+            return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
+        }
+    } catch {}
+    let hash = 0;
+    for (let i = 0; i < password.length; i += 1) {
+        hash = (hash * 31 + password.charCodeAt(i)) >>> 0;
+    }
+    return `fallback_${hash.toString(16)}`;
+}
+
+function setAuthModalTab(tab) {
+    authModalTab = tab;
+    const isLogged = Boolean(currentMember?.nickname) || isAdmin;
+
+    const tabsEl = document.getElementById("authModalTabs");
+    const loginForm = document.getElementById("adminLoginForm");
+    const signupForm = document.getElementById("signupForm");
+    const ownerForm = document.getElementById("ownerPasscodeForm");
+    const sessionPanel = document.getElementById("adminSessionPanel");
+    const ownerTabBtn = document.getElementById("authTabOwnerBtn");
+
+    if (ownerTabBtn) ownerTabBtn.hidden = isSupabaseConnected;
+
+    if (isLogged) {
+        if (tabsEl) tabsEl.hidden = true;
+        if (loginForm) loginForm.hidden = true;
+        if (signupForm) signupForm.hidden = true;
+        if (ownerForm) ownerForm.hidden = true;
+        if (sessionPanel) sessionPanel.hidden = false;
+        return;
+    }
+
+    if (tabsEl) tabsEl.hidden = false;
+    if (sessionPanel) sessionPanel.hidden = true;
+    if (loginForm) loginForm.hidden = tab !== "login";
+    if (signupForm) signupForm.hidden = tab !== "signup";
+    if (ownerForm) ownerForm.hidden = tab !== "owner" || isSupabaseConnected;
+
+    document.getElementById("authTabLoginBtn")?.classList.toggle("active", tab === "login");
+    document.getElementById("authTabSignupBtn")?.classList.toggle("active", tab === "signup");
+    document.getElementById("authTabOwnerBtn")?.classList.toggle("active", tab === "owner");
+}
+
+function renderAuthModalView() {
+    const statusBox = document.getElementById("connectionStatusBox");
+    const localHint = document.getElementById("localAuthHint");
+    const titleEl = document.getElementById("adminModalTitle");
+    const sessionInfo = document.getElementById("sessionUserInfo");
+    if (!statusBox) return;
+
+    const isLogged = Boolean(currentMember?.nickname) || isAdmin;
+    if (titleEl) {
+        titleEl.textContent = isLogged ? "👤 내 계정 및 권한 관리" : "👤 로그인 / 회원가입";
+    }
 
     statusBox.innerHTML = "";
     const title = document.createElement("strong");
     const desc = document.createElement("div");
 
     if (isSupabaseConnected) {
-        title.textContent = "☁️ Supabase 공유 저장소 연결됨";
-        desc.textContent = isAdmin
-            ? `로그인 계정: ${currentAdminEmail} · 수정한 일정과 공지사항이 모든 방문자에게 즉시 공유됩니다.`
-            : "관리자 이메일과 비밀번호로 로그인하면 일정표와 공지사항을 모든 방문자에게 공유 수정할 수 있습니다.";
-        if (supabaseFields) supabaseFields.hidden = false;
-        if (localHint) localHint.hidden = true;
+        title.textContent = "☁️ Supabase 회원 · 공유 저장소 연결됨";
+        desc.textContent = isLogged
+            ? `${currentMember?.nickname || currentAdminEmail} · ${isAdmin ? "👑 관리자 권한" : "일반 회원"}`
+            : "SOOP 닉네임과 비밀번호로 회원가입 및 로그인할 수 있습니다. (관리자 지정은 운영자가 직접 설정합니다.)";
     } else {
         title.textContent = "💾 현재 로컬 저장 모드 (Supabase 미연결)";
-        desc.textContent = "지금은 이 브라우저에만 저장됩니다. 다른 컴퓨터/브라우저에서도 일정을 공유하려면 supabase-config.js에 Supabase URL과 Anon Key를 입력하고 supabase-setup.sql을 실행해 주세요.";
-        if (supabaseFields) supabaseFields.hidden = true;
+        desc.textContent = isLogged
+            ? `${currentMember?.nickname || "운영자"} · ${isAdmin ? "👑 관리자 권한 (일정 수정 및 관리자 지정 가능)" : "일반 회원"}`
+            : "SOOP 닉네임과 비밀번호로 가입·로그인할 수 있습니다. 초기 운영자 권한이 필요하면 '👑 운영자 인증' 탭을 이용해 주세요.";
         if (localHint) {
-            localHint.hidden = false;
-            localHint.textContent = "테스트용 로컬 관리자 비밀번호는 supabase-config.js에서 변경할 수 있습니다.";
+            localHint.textContent = "테스트용 초기 운영자 비밀번호는 supabase-config.js의 LOCAL_ADMIN_PASSCODE에서 변경할 수 있습니다.";
         }
     }
 
     statusBox.append(title, desc);
-    loginForm.hidden = isAdmin;
-    sessionPanel.hidden = !isAdmin;
+
+    if (sessionInfo && isLogged) {
+        sessionInfo.innerHTML = "";
+        const strong = document.createElement("strong");
+        strong.textContent = currentMember?.nickname || currentAdminEmail || "회원";
+        sessionInfo.append(
+            "현재 ",
+            strong,
+            isAdmin
+                ? "님(👑 관리자)으로 로그인되어 있습니다. 일정표·공지·방송 설정 및 회원 관리자 지정이 가능합니다."
+                : "님(일반 회원)으로 로그인되어 있습니다. 신청란·팬아트·문의를 자유롭게 이용하실 수 있어요!"
+        );
+    }
+
+    setAuthModalTab(authModalTab);
+    if (isAdmin) {
+        if (isSupabaseConnected) fetchProfilesFromSupabase();
+        renderMemberRoleList();
+    }
 }
 
-function openAdminModal() {
-    renderAdminAuthView({
-        statusBox: document.getElementById("connectionStatusBox"),
-        loginForm: document.getElementById("adminLoginForm"),
-        sessionPanel: document.getElementById("adminSessionPanel"),
-        supabaseFields: document.getElementById("supabaseAuthFields"),
-        localHint: document.getElementById("localAuthHint")
-    });
+function openAdminModal(defaultTab = "login") {
+    authModalTab = defaultTab;
+    renderAuthModalView();
     document.getElementById("adminModal").hidden = false;
 }
 
@@ -547,38 +714,292 @@ function closeAdminModal() {
     document.getElementById("adminModal").hidden = true;
 }
 
-async function submitAdminLogin(email, password, formEl) {
-    if (isSupabaseConnected) {
-        if (!email || !password) {
-            showToast("관리자 이메일과 비밀번호를 입력해 주세요.");
+async function submitMemberSignup(nickname, password, passwordConfirm, formEl) {
+    const cleanNick = nickname.trim();
+    if (!cleanNick) {
+        showToast("SOOP 닉네임을 입력해 주세요.");
+        return;
+    }
+    if (password.length < 6) {
+        showToast("비밀번호는 6자 이상으로 입력해 주세요.");
+        return;
+    }
+    if (password !== passwordConfirm) {
+        showToast("비밀번호와 비밀번호 확인이 일치하지 않습니다.");
+        return;
+    }
+
+    if (isSupabaseConnected && supabaseClient) {
+        const email = nicknameToSyntheticEmail(cleanNick);
+        const { data, error } = await supabaseClient.auth.signUp({
+            email,
+            password,
+            options: { data: { soop_nickname: cleanNick } }
+        });
+        if (error) {
+            showToast(`회원가입 실패: ${error.message || "이미 가입된 닉네임일 수 있습니다."}`);
             return;
         }
+        if (data?.user && data?.session) {
+            await supabaseClient.from("profiles").upsert({
+                id: data.user.id,
+                soop_nickname: cleanNick,
+                role: "member"
+            }, { onConflict: "id" });
+            await applySessionState(data.session);
+            await fetchAllFromSupabase();
+            renderAuthModalView();
+            notifyAuthSync({ type: "supabase_auth_changed" });
+            showToast(`✨ ${cleanNick}님, 회원가입 및 로그인 완료!`);
+        } else {
+            showToast("가입 요청이 완료되었습니다! (Supabase 이메일 인증이 켜져 있다면 대시보드에서 꺼주세요.)");
+        }
+        if (formEl) formEl.reset();
+        return;
+    }
+
+    const users = loadData(LOCAL_USERS_KEY, []);
+    if (users.some((u) => u.nickname.toLowerCase() === cleanNick.toLowerCase())) {
+        showToast("이미 가입된 SOOP 닉네임입니다. 로그인해 주세요.");
+        return;
+    }
+
+    const designated = loadData(LOCAL_DESIGNATED_ADMINS_KEY, []);
+    const initialRole = designated.some((n) => n.toLowerCase() === cleanNick.toLowerCase()) ? "admin" : "member";
+    const passwordHash = await hashPassword(password);
+
+    const newUser = {
+        id: `u_${Date.now()}`,
+        nickname: cleanNick,
+        passwordHash,
+        role: initialRole,
+        createdAt: new Date().toISOString()
+    };
+    users.unshift(newUser);
+    saveLocal(LOCAL_USERS_KEY, users);
+
+    sessionStorage.setItem(LOCAL_MEMBER_SESSION_KEY, JSON.stringify({ nickname: cleanNick, role: initialRole }));
+    restoreLocalAdminSession();
+    updateAuthUI();
+    renderAuthModalView();
+    notifyAuthSync({ type: "local_member_login", nickname: cleanNick, role: initialRole });
+    showToast(`✨ ${cleanNick}님, 회원가입이 완료되었습니다!`);
+    if (formEl) formEl.reset();
+}
+
+async function submitAdminLogin(nicknameOrEmail, password, formEl) {
+    const cleanInput = nicknameOrEmail.trim();
+    if (!cleanInput || !password) {
+        showToast("SOOP 닉네임과 비밀번호를 입력해 주세요.");
+        return;
+    }
+
+    if (isSupabaseConnected && supabaseClient) {
+        const email = cleanInput.includes("@") ? cleanInput : nicknameToSyntheticEmail(cleanInput);
         const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
         if (error) {
-            showToast("로그인 실패: 이메일 또는 비밀번호를 확인해 주세요.");
+            showToast("로그인 실패: SOOP 닉네임 또는 비밀번호를 확인해 주세요.");
             return;
         }
-        applySessionState(data.session);
+        await applySessionState(data.session);
         await fetchAllFromSupabase();
         renderAllSchedules();
         renderNotices();
-        closeAdminModal();
+        renderAuthModalView();
+        if (!isAdmin) closeAdminModal();
         notifyAuthSync({ type: "supabase_auth_changed" });
-        showToast("관리자 로그인 완료! 이제 일정을 수정할 수 있어요.");
+        showToast(`${currentMember?.nickname || cleanInput}님, 로그인되었습니다! ♡`);
     } else {
-        const expected = CONFIG.LOCAL_ADMIN_PASSCODE || "jerrychu1234";
-        if (password !== expected) {
-            showToast("관리자 비밀번호가 일치하지 않습니다.");
+        const users = loadData(LOCAL_USERS_KEY, []);
+        const matched = users.find((u) => u.nickname.toLowerCase() === cleanInput.toLowerCase());
+        if (!matched) {
+            showToast("등록되지 않은 SOOP 닉네임입니다. 회원가입을 먼저 진행해 주세요.");
             return;
         }
-        sessionStorage.setItem(LOCAL_ADMIN_SESSION_KEY, "true");
+        const passwordHash = await hashPassword(password);
+        if (matched.passwordHash !== passwordHash) {
+            showToast("비밀번호가 일치하지 않습니다.");
+            return;
+        }
+
+        const designated = loadData(LOCAL_DESIGNATED_ADMINS_KEY, []);
+        const isPreDesignated = designated.some((n) => n.toLowerCase() === matched.nickname.toLowerCase());
+        const resolvedRole = isPreDesignated ? "admin" : matched.role;
+        if (resolvedRole !== matched.role) {
+            matched.role = resolvedRole;
+            saveLocal(LOCAL_USERS_KEY, users);
+        }
+
+        sessionStorage.setItem(LOCAL_MEMBER_SESSION_KEY, JSON.stringify({ nickname: matched.nickname, role: resolvedRole }));
         restoreLocalAdminSession();
         updateAuthUI();
-        closeAdminModal();
-        notifyAuthSync({ type: "local_admin_login" });
-        showToast("로컬 관리자 모드가 활성화되었습니다.");
+        renderAuthModalView();
+        if (!isAdmin) closeAdminModal();
+        notifyAuthSync({ type: "local_member_login", nickname: matched.nickname, role: resolvedRole });
+        showToast(`${matched.nickname}님, 로그인되었습니다! ♡`);
     }
     if (formEl) formEl.reset();
+}
+
+async function submitOwnerPasscodeLogin(passcode, formEl) {
+    if (isSupabaseConnected) return;
+    const expected = CONFIG.LOCAL_ADMIN_PASSCODE || "jerrychu1234";
+    if (passcode !== expected) {
+        showToast("운영자 비밀번호가 일치하지 않습니다.");
+        return;
+    }
+    sessionStorage.removeItem(LOCAL_MEMBER_SESSION_KEY);
+    sessionStorage.setItem(LOCAL_ADMIN_SESSION_KEY, "true");
+    restoreLocalAdminSession();
+    updateAuthUI();
+    renderAuthModalView();
+    notifyAuthSync({ type: "local_admin_login" });
+    showToast("👑 운영자 권한으로 로그인되었습니다. 이제 회원을 관리자로 지정할 수 있어요!");
+    if (formEl) formEl.reset();
+}
+
+async function setMemberRoleByNickname(targetNickname, nextRole) {
+    if (!isAdmin) return;
+    const cleanNick = targetNickname.trim();
+    if (!cleanNick) {
+        showToast("SOOP 닉네임을 입력해 주세요.");
+        return;
+    }
+
+    if (isSupabaseConnected && supabaseClient) {
+        const { data: target, error: findErr } = await supabaseClient
+            .from("profiles")
+            .select("id, soop_nickname, role")
+            .ilike("soop_nickname", cleanNick)
+            .maybeSingle();
+
+        if (findErr || !target) {
+            showToast(`'${cleanNick}' 회원을 찾을 수 없습니다. 먼저 회원가입이 필요합니다.`);
+            return;
+        }
+
+        const { error: updErr } = await supabaseClient
+            .from("profiles")
+            .update({ role: nextRole })
+            .eq("id", target.id);
+
+        if (updErr) {
+            showToast("권한 변경 중 오류가 발생했습니다.");
+            return;
+        }
+
+        await fetchProfilesFromSupabase();
+        if (currentMember && currentMember.id === target.id) {
+            currentMember.role = nextRole;
+            isAdmin = nextRole === "admin";
+            updateAuthUI();
+        }
+        notifyAuthSync({ type: "supabase_auth_changed" });
+        showToast(`'${target.soop_nickname}'님을 ${nextRole === "admin" ? "👑 관리자로 지정" : "일반 회원으로 변경"}했습니다.`);
+        return;
+    }
+
+    const users = loadData(LOCAL_USERS_KEY, []);
+    let designated = loadData(LOCAL_DESIGNATED_ADMINS_KEY, []);
+    const matched = users.find((u) => u.nickname.toLowerCase() === cleanNick.toLowerCase());
+
+    if (nextRole === "admin") {
+        if (!designated.some((n) => n.toLowerCase() === cleanNick.toLowerCase())) {
+            designated.push(cleanNick);
+        }
+    } else {
+        designated = designated.filter((n) => n.toLowerCase() !== cleanNick.toLowerCase());
+    }
+    saveLocal(LOCAL_DESIGNATED_ADMINS_KEY, designated);
+
+    if (matched) {
+        matched.role = nextRole;
+        saveLocal(LOCAL_USERS_KEY, users);
+        if (currentMember && currentMember.nickname.toLowerCase() === matched.nickname.toLowerCase()) {
+            currentMember.role = nextRole;
+            isAdmin = nextRole === "admin";
+            sessionStorage.setItem(LOCAL_MEMBER_SESSION_KEY, JSON.stringify({ nickname: matched.nickname, role: nextRole }));
+            updateAuthUI();
+        }
+        showToast(`'${matched.nickname}'님을 ${nextRole === "admin" ? "👑 관리자로 지정" : "일반 회원으로 변경"}했습니다.`);
+    } else if (nextRole === "admin") {
+        showToast(`'${cleanNick}' 닉네임을 관리자로 예약 지정했습니다. (해당 닉네임으로 가입 시 바로 관리자 적용)`);
+    } else {
+        showToast(`'${cleanNick}' 관리자 예약을 해제했습니다.`);
+    }
+
+    renderMemberRoleList();
+    renderAuthModalView();
+}
+
+function renderMemberRoleList() {
+    const container = document.getElementById("memberRoleList");
+    if (!container) return;
+    container.innerHTML = "";
+    if (!isAdmin) return;
+
+    let rows = [];
+    if (isSupabaseConnected) {
+        rows = allProfilesCache.map((p) => ({
+            nickname: p.soop_nickname,
+            role: p.role,
+            pending: false
+        }));
+    } else {
+        const users = loadData(LOCAL_USERS_KEY, []);
+        const designated = loadData(LOCAL_DESIGNATED_ADMINS_KEY, []);
+        rows = users.map((u) => ({
+            nickname: u.nickname,
+            role: u.role,
+            pending: false
+        }));
+        designated.forEach((nick) => {
+            if (!rows.some((r) => r.nickname.toLowerCase() === nick.toLowerCase())) {
+                rows.push({ nickname: nick, role: "admin", pending: true });
+            }
+        });
+    }
+
+    if (rows.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.textContent = "가입된 회원이 아직 없습니다. 위 입력란에서 SOOP 닉네임으로 미리 지정할 수 있어요.";
+        container.appendChild(empty);
+        return;
+    }
+
+    rows.forEach((member) => {
+        const item = document.createElement("div");
+        item.className = "management-item";
+
+        const info = document.createElement("div");
+        info.className = "management-item-info";
+
+        const badge = document.createElement("span");
+        badge.className = member.role === "admin" ? "notice-pin-tag" : "status-badge";
+        badge.textContent = member.role === "admin" ? (member.pending ? "👑 관리자 예약" : "👑 관리자") : "일반 회원";
+
+        const nameEl = document.createElement("strong");
+        nameEl.textContent = member.nickname;
+
+        info.append(badge, nameEl);
+
+        const actions = document.createElement("div");
+        actions.className = "management-item-actions";
+
+        const toggleBtn = document.createElement("button");
+        toggleBtn.type = "button";
+        const willMakeAdmin = member.role !== "admin";
+        toggleBtn.className = willMakeAdmin ? "primary-button small-btn" : "delete-button small-btn";
+        toggleBtn.textContent = willMakeAdmin ? "관리자 지정" : "해제";
+        toggleBtn.addEventListener("click", () => {
+            setMemberRoleByNickname(member.nickname, willMakeAdmin ? "admin" : "member");
+        });
+
+        actions.appendChild(toggleBtn);
+        item.append(info, actions);
+        container.appendChild(item);
+    });
 }
 
 async function logoutAdmin() {
@@ -586,12 +1007,15 @@ async function logoutAdmin() {
         await supabaseClient.auth.signOut();
     }
     sessionStorage.removeItem(LOCAL_ADMIN_SESSION_KEY);
+    sessionStorage.removeItem(LOCAL_MEMBER_SESSION_KEY);
+    currentMember = null;
     isAdmin = false;
     currentAdminEmail = "";
+    allProfilesCache = [];
     updateAuthUI();
     closeAdminModal();
     notifyAuthSync({ type: "admin_logout" });
-    showToast("관리자 로그아웃되었습니다.");
+    showToast("로그아웃되었습니다.");
 }
 
 async function refreshAllData() {
@@ -599,29 +1023,60 @@ async function refreshAllData() {
         await fetchAllFromSupabase();
         renderAllSchedules();
         renderNotices();
+        if (isAdmin) await fetchProfilesFromSupabase();
         await refreshLiveStatus();
         showToast("최신 데이터를 불러왔습니다.");
     } else {
         renderAllSchedules();
         renderNotices();
+        renderMemberRoleList();
         showToast("로컬 데이터를 새로고침했습니다.");
     }
 }
 
-document.getElementById("adminAuthButton").addEventListener("click", openAdminModal);
-document.getElementById("scheduleAdminLoginBtn").addEventListener("click", openAdminModal);
-document.getElementById("noticeAdminLoginBtn").addEventListener("click", openAdminModal);
+document.getElementById("adminAuthButton").addEventListener("click", () => openAdminModal("login"));
+document.getElementById("scheduleAdminLoginBtn").addEventListener("click", () => openAdminModal("login"));
+document.getElementById("noticeAdminLoginBtn").addEventListener("click", () => openAdminModal("login"));
 document.getElementById("detailAdminLoginTrigger").addEventListener("click", () => {
     closeDetailModal();
-    openAdminModal();
+    openAdminModal("login");
 });
 document.getElementById("closeAdminModal").addEventListener("click", closeAdminModal);
 
+document.getElementById("authTabLoginBtn").addEventListener("click", () => setAuthModalTab("login"));
+document.getElementById("authTabSignupBtn").addEventListener("click", () => setAuthModalTab("signup"));
+document.getElementById("authTabOwnerBtn").addEventListener("click", () => setAuthModalTab("owner"));
+
 document.getElementById("adminLoginForm").addEventListener("submit", async (event) => {
     event.preventDefault();
-    const email = document.getElementById("adminEmail").value.trim();
+    const nickname = document.getElementById("authLoginNickname").value.trim();
     const password = document.getElementById("adminPassword").value;
-    await submitAdminLogin(email, password, event.target);
+    await submitAdminLogin(nickname, password, event.target);
+});
+
+document.getElementById("signupForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const nickname = document.getElementById("signupNickname").value.trim();
+    const password = document.getElementById("signupPassword").value;
+    const passwordConfirm = document.getElementById("signupPasswordConfirm").value;
+    await submitMemberSignup(nickname, password, passwordConfirm, event.target);
+});
+
+document.getElementById("ownerPasscodeForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const passcode = document.getElementById("ownerPasscodeInput").value;
+    await submitOwnerPasscodeLogin(passcode, event.target);
+});
+
+document.getElementById("designateAdminBtn").addEventListener("click", () => {
+    const input = document.getElementById("designateNicknameInput");
+    const nick = input.value.trim();
+    if (!nick) {
+        showToast("관리자로 지정할 SOOP 닉네임을 입력해 주세요.");
+        return;
+    }
+    setMemberRoleByNickname(nick, "admin");
+    input.value = "";
 });
 
 document.getElementById("adminLogoutBtn").addEventListener("click", logoutAdmin);
@@ -2473,11 +2928,26 @@ function getSoopRedirectUri() {
 }
 
 function prefillSoopNickname() {
-    if (!soopUser?.nickname) return;
+    const nick = soopUser?.nickname || currentMember?.nickname || "";
     ["applyName", "inquiryName", "fanartAuthor"].forEach((id) => {
         const input = document.getElementById(id);
-        if (input && !input.value.trim()) {
-            input.value = soopUser.nickname;
+        if (!input) return;
+        if (!input.dataset.prefillBound) {
+            input.dataset.prefillBound = "true";
+            input.addEventListener("input", () => {
+                delete input.dataset.prefilled;
+            });
+        }
+        if (!nick) {
+            if (input.dataset.prefilled === "true") {
+                input.value = "";
+                delete input.dataset.prefilled;
+            }
+            return;
+        }
+        if (!input.value.trim() || input.dataset.prefilled === "true") {
+            input.value = nick;
+            input.dataset.prefilled = "true";
         }
     });
 }
@@ -2779,22 +3249,38 @@ async function handleAuthSyncMessage(payload) {
     if (!payload || !payload.type) return;
 
     if (payload.type === "local_admin_login") {
+        sessionStorage.removeItem(LOCAL_MEMBER_SESSION_KEY);
         sessionStorage.setItem(LOCAL_ADMIN_SESSION_KEY, "true");
         restoreLocalAdminSession();
         updateAuthUI();
-        showToast("다른 창에서 관리자 로그인이 반영되었습니다.");
+        renderAuthModalView();
+        showToast("다른 창에서 운영자 로그인이 반영되었습니다.");
+    } else if (payload.type === "local_member_login") {
+        sessionStorage.removeItem(LOCAL_ADMIN_SESSION_KEY);
+        sessionStorage.setItem(LOCAL_MEMBER_SESSION_KEY, JSON.stringify({
+            nickname: payload.nickname,
+            role: payload.role || "member"
+        }));
+        restoreLocalAdminSession();
+        updateAuthUI();
+        renderAuthModalView();
+        showToast(`다른 창에서 ${payload.nickname}님 로그인이 반영되었습니다.`);
     } else if (payload.type === "admin_logout") {
         sessionStorage.removeItem(LOCAL_ADMIN_SESSION_KEY);
+        sessionStorage.removeItem(LOCAL_MEMBER_SESSION_KEY);
+        currentMember = null;
         isAdmin = false;
         currentAdminEmail = "";
         updateAuthUI();
-        showToast("다른 창에서 관리자 로그아웃되었습니다.");
+        renderAuthModalView();
+        showToast("다른 창에서 로그아웃되었습니다.");
     } else if (payload.type === "supabase_auth_changed" && isSupabaseConnected && supabaseClient) {
         const { data } = await supabaseClient.auth.getSession();
-        applySessionState(data?.session || null);
+        await applySessionState(data?.session || null);
         await fetchAllFromSupabase();
         renderAllSchedules();
         renderNotices();
+        renderAuthModalView();
         showToast("다른 창에서 로그인 상태가 동기화되었습니다.");
     } else if (payload.type === "soop_auth_changed") {
         soopUser = loadData(SOOP_USER_KEY, null);
