@@ -303,10 +303,10 @@
         </div>
 
         <section id="applyLoginGate" class="glass-card login-gate-card">
-            <div class="login-gate-icon" aria-hidden="true">🔒</div>
-            <h2>로그인 후 신청란을 이용할 수 있어요</h2>
-            <p>SOOP 계정으로 로그인하시면 제리츄에게 사연과 컨텐츠를 신청할 수 있어요 ♡</p>
-            <button class="primary-button gate-login-btn" type="button" data-page="login">💙 로그인하러 가기</button>
+            <div id="applyGateIcon" class="login-gate-icon" aria-hidden="true">🔒</div>
+            <h2 id="applyGateTitle">로그인 및 회원 승인 후 신청란을 이용할 수 있어요</h2>
+            <p id="applyGateDesc">회원가입 후 운영자가 일반회원으로 지정하면 사연과 컨텐츠를 신청할 수 있어요 ♡</p>
+            <button id="applyGateLoginBtn" class="primary-button gate-login-btn" type="button">👤 로그인 / 회원가입</button>
         </section>
 
         <section id="applyMemberArea" class="glass-card" hidden>
@@ -379,10 +379,10 @@
         </div>
 
         <section id="fanartLoginGate" class="glass-card login-gate-card">
-            <div class="login-gate-icon" aria-hidden="true">🎨</div>
-            <h2>로그인 후 팬아트를 이용할 수 있어요</h2>
-            <p>SOOP 계정으로 로그인하시면 팬아트 감상, 좋아요, 작품 업로드를 모두 이용할 수 있어요 ♡</p>
-            <button class="primary-button gate-login-btn" type="button" data-page="login">💙 로그인하러 가기</button>
+            <div id="fanartGateIcon" class="login-gate-icon" aria-hidden="true">🎨</div>
+            <h2 id="fanartGateTitle">로그인 및 회원 승인 후 팬아트를 이용할 수 있어요</h2>
+            <p id="fanartGateDesc">회원가입 후 운영자가 일반회원으로 지정하면 팬아트 감상, 좋아요, 업로드를 이용할 수 있어요 ♡</p>
+            <button id="fanartGateLoginBtn" class="primary-button gate-login-btn" type="button">👤 로그인 / 회원가입</button>
         </section>
 
         <section id="fanartMemberArea" class="glass-card" hidden>
@@ -670,12 +670,17 @@
             <div id="memberRoleSection" class="member-role-section owner-only" hidden>
                 <div class="member-role-header">
                     <h3>👑 회원 권한 지정 (운영자 전용)</h3>
-                    <span class="role-hint">회원가입한 회원의 관리자 권한은 운영자 본인만 직접 주거나 해제할 수 있어요</span>
+                    <span class="role-hint">회원가입한 계정은 기본 '승인 대기'이며, 운영자가 일반회원 또는 관리자로 지정해야 기능을 이용할 수 있어요</span>
                 </div>
 
                 <div class="designate-row">
                     <input id="designateNicknameInput" type="text" placeholder="권한을 줄 회원의 SOOP 닉네임" maxlength="30">
-                    <button id="designateAdminBtn" class="primary-button small-btn" type="button">지정</button>
+                    <select id="designateRoleSelect" aria-label="지정할 권한">
+                        <option value="member">일반 회원</option>
+                        <option value="admin">관리자</option>
+                        <option value="pending">승인 대기 (해제)</option>
+                    </select>
+                    <button id="designateAdminBtn" class="primary-button small-btn" type="button">적용</button>
                 </div>
 
                 <div id="memberRoleList" class="management-list member-role-list"></div>
@@ -758,12 +763,12 @@
         </div>
 
         <div id="inquiryLoginGate" class="login-gate-card compact-gate">
-            <div class="login-gate-icon" aria-hidden="true">🔒</div>
-            <h3>로그인 후 문의를 남길 수 있어요</h3>
-            <p>SOOP 계정으로 로그인하시면 운영진에게 문의를 보내실 수 있어요 ♡</p>
+            <div id="inquiryGateIcon" class="login-gate-icon" aria-hidden="true">🔒</div>
+            <h3 id="inquiryGateTitle">로그인 및 회원 승인 후 문의를 남길 수 있어요</h3>
+            <p id="inquiryGateDesc">회원가입 후 운영자가 일반회원으로 지정하면 운영진에게 문의를 보내실 수 있어요 ♡</p>
             <div class="modal-buttons">
                 <button id="closeInquiryGateBtn" class="secondary-button" type="button">닫기</button>
-                <button id="inquiryGoLoginBtn" class="primary-button" type="button">💙 로그인하러 가기</button>
+                <button id="inquiryGoLoginBtn" class="primary-button" type="button">👤 로그인 / 회원가입</button>
             </div>
         </div>
 
