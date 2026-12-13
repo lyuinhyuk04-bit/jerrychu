@@ -2657,7 +2657,6 @@ document.getElementById("inquiryForm").addEventListener("submit", async (event) 
     }
 
     const name = document.getElementById("inquiryName").value.trim();
-    const contact = document.getElementById("inquiryContact").value.trim();
     const title = document.getElementById("inquiryTitle").value.trim();
     const content = document.getElementById("inquiryContent").value.trim();
     const resultEl = document.getElementById("inquiryResult");
@@ -2667,7 +2666,7 @@ document.getElementById("inquiryForm").addEventListener("submit", async (event) 
     const newInquiry = {
         id: Date.now(),
         name,
-        contact,
+        contact: "",
         title,
         content,
         date: new Date().toLocaleString("ko-KR")
@@ -2676,7 +2675,7 @@ document.getElementById("inquiryForm").addEventListener("submit", async (event) 
     if (isSupabaseConnected && supabaseClient) {
         const { error } = await supabaseClient.from("inquiries").insert({
             name,
-            contact,
+            contact: "",
             title,
             content
         });
