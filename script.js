@@ -482,9 +482,10 @@ async function fetchApplicationsFromSupabase() {
         applications = data.map((row) => ({
             id: row.id,
             name: row.name,
-            category: row.category || "소통",
+            category: row.category || "제이봤",
             title: row.title,
             content: row.content,
+            authorId: row.author_id || "",
             date: new Date(row.created_at).toLocaleString("ko-KR")
         }));
         renderApplications();
@@ -549,6 +550,7 @@ let activeJbPostDetailIdx = -1;
 function setApplyPageMode(mode) {
     applyPageMode = mode === "write" ? "write" : "list";
     syncApplyPageVisibility();
+    if (applyPageMode === "write") prefillSoopNickname();
 }
 
 function syncApplyPageVisibility() {
@@ -2195,9 +2197,24 @@ const drawnApplicationIds = new Set();
 let pickedApplicationId = null;
 let randomRollTimer = null;
 
+const JEYBOT_CATEGORIES = ["제이봤", "사연/플리", "종겜츄", "콘텐츠츄", "무섭츄"];
+
+function canViewApplication(app) {
+    if (!app || app.category !== "사연/플리") return true;
+    if (isOwner) return true;
+    if (app.authorId && currentMember?.id && app.authorId === currentMember.id) return true;
+    const myNick = (currentMember?.nickname || soopUser?.nickname || "").trim().toLowerCase();
+    return Boolean(myNick) && (app.name || "").trim().toLowerCase() === myNick;
+}
+
+function getVisibleApplications() {
+    return applications.filter(canViewApplication);
+}
+
 function getFilteredApplications() {
-    if (applicationCategoryFilter === "all") return applications;
-    return applications.filter((app) => (app.category || "소통") === applicationCategoryFilter);
+    const visible = getVisibleApplications();
+    if (applicationCategoryFilter === "all") return visible;
+    return visible.filter((app) => (app.category || "제이봤") === applicationCategoryFilter);
 }
 
 function getAppIdentifier(app, fallbackIndex) {
@@ -2207,21 +2224,22 @@ function getAppIdentifier(app, fallbackIndex) {
 function updateApplicationCategoryButtons() {
     const pageGroup = document.getElementById("applicationCategoryGroup");
     const modalGroup = document.getElementById("modalCategoryGroup");
+    const visible = getVisibleApplications();
 
-    const categoryNames = ["all", "소통", "게임", "노래", "컨텐츠", "응원"];
+    const categoryNames = ["all", ...JEYBOT_CATEGORIES];
     const baseLabels = {
         all: "전체",
-        소통: "소통",
-        게임: "게임",
-        노래: "노래",
-        컨텐츠: "컨텐츠",
-        응원: "응원"
+        제이봤: "제이봤",
+        "사연/플리": "사연/플리",
+        종겜츄: "종겜츄",
+        콘텐츠츄: "콘텐츠츄",
+        무섭츄: "무섭츄"
     };
 
     categoryNames.forEach((cat) => {
         const count = cat === "all"
-            ? applications.length
-            : applications.filter((a) => (a.category || "소통") === cat).length;
+            ? visible.length
+            : visible.filter((a) => (a.category || "제이봤") === cat).length;
 
         const pageBtn = pageGroup?.querySelector(`[data-app-category="${cat}"]`);
         if (pageBtn) {
@@ -2292,7 +2310,7 @@ function showPickedResult(app, isRolling = false) {
         badgeLabel.textContent = isRolling ? "🎲 두근두근 추첨 중..." : "✨ 랜덤 뽑기 당첨!";
     }
 
-    document.getElementById("pickedCategoryBadge").textContent = app.category || "소통";
+    document.getElementById("pickedCategoryBadge").textContent = app.category || "제이봤";
     document.getElementById("pickedAuthorDate").textContent = `${app.name} · ${app.date}`;
     document.getElementById("pickedTitle").textContent = app.title;
     document.getElementById("pickedContent").textContent = app.content;
@@ -2310,7 +2328,12 @@ function showPickedResult(app, isRolling = false) {
 }
 
 async function deleteApplicationItem(targetApp, fallbackIndex) {
-    if (!isAdmin) return;
+    const canDeleteSecret = targetApp?.category === "사연/플리" && (isOwner || canViewApplication(targetApp));
+    if (!isAdmin && !canDeleteSecret) return;
+    if (targetApp?.category === "사연/플리" && !isOwner && !canViewApplication(targetApp)) {
+        showToast("🔒 사연/플리 글은 작성자 본인과 운영자만 삭제할 수 있습니다.");
+        return;
+    }
     if (!confirm("이 신청 내역을 삭제할까요?")) return;
 
     const targetId = getAppIdentifier(targetApp, fallbackIndex);
@@ -2403,7 +2426,7 @@ function pickRandomApplication() {
         updateDrawPoolStatus();
         showPickedResult(winner, false);
         renderApplications();
-        showToast(`🎉 [${winner.category || "소통"}] "${winner.title}" 당첨!`);
+        showToast(`🎉 [${winner.category || "제이봤"}] "${winner.title}" 당첨!`);
     };
 
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -2427,14 +2450,20 @@ function pickRandomApplication() {
 }
 
 function openJbPostDetailModal(app, originalIndex) {
+    if (!canViewApplication(app)) {
+        showToast("🔒 사연/플리 글은 작성자 본인과 운영자만 확인할 수 있습니다.");
+        return;
+    }
     activeJbPostDetailIdx = originalIndex;
     document.getElementById("jbPostDetailTitle").textContent = app.title || "(제목 없음)";
-    document.getElementById("jbPostDetailBoard").textContent = app.category || "소통";
+    document.getElementById("jbPostDetailBoard").textContent = app.category === "사연/플리" ? "🔒 사연/플리" : (app.category || "제이봤");
     document.getElementById("jbPostDetailAuthor").textContent = `작성자: ${app.name || "익명"}`;
     document.getElementById("jbPostDetailDate").textContent = app.date || "";
     document.getElementById("jbPostDetailBody").textContent = app.content || "";
     const delBtn = document.getElementById("jbPostDetailDeleteBtn");
-    if (delBtn) delBtn.hidden = !isAdmin;
+    if (delBtn) {
+        delBtn.hidden = app.category === "사연/플리" ? (!isOwner && !canViewApplication(app)) : !isAdmin;
+    }
     document.getElementById("jbPostDetailModal").hidden = false;
 }
 
@@ -2461,7 +2490,8 @@ function renderApplications() {
     const badge = document.getElementById("applicationCountBadge");
     if (!container || !badge) return;
 
-    badge.textContent = `${applications.length}건`;
+    const visible = getVisibleApplications();
+    badge.textContent = `${visible.length}건`;
     updateApplicationCategoryButtons();
     updateResetDrawnButton();
     container.innerHTML = "";
@@ -2473,9 +2503,13 @@ function renderApplications() {
     if (filtered.length === 0) {
         const empty = document.createElement("div");
         empty.className = "empty-state";
-        empty.textContent = applicationCategoryFilter === "all"
-            ? "아직 작성된 제이봤 글이 없습니다. 우측 상단 '✏️ 글쓰기' 버튼으로 첫 글을 남겨 보세요!"
-            : `'${applicationCategoryFilter}' 게시판에 작성된 글이 없습니다.`;
+        if (applicationCategoryFilter === "사연/플리") {
+            empty.textContent = "🔒 사연/플리 글은 작성자 본인과 운영자만 볼 수 있어요. 작성된 글이 아직 없습니다.";
+        } else {
+            empty.textContent = applicationCategoryFilter === "all"
+                ? "아직 작성된 제이봤 글이 없습니다. 우측 상단 '✏️ 글쓰기' 버튼으로 첫 글을 남겨 보세요!"
+                : `'${applicationCategoryFilter}' 게시판에 작성된 글이 없습니다.`;
+        }
         container.appendChild(empty);
         return;
     }
@@ -2492,7 +2526,7 @@ function renderApplications() {
 
         const catBadge = document.createElement("span");
         catBadge.className = "notice-pin-tag";
-        catBadge.textContent = app.category || "소통";
+        catBadge.textContent = app.category === "사연/플리" ? "🔒 사연/플리" : (app.category || "제이봤");
 
         const titleEl = document.createElement("span");
         titleEl.className = "jb-post-title";
@@ -2517,7 +2551,8 @@ function renderApplications() {
 
         row.append(authorEl, dateEl);
 
-        if (isAdmin) {
+        const canDeleteRow = app.category === "사연/플리" ? isOwner : isAdmin;
+        if (canDeleteRow) {
             const delBtn = document.createElement("button");
             delBtn.className = "delete-button small-btn";
             delBtn.type = "button";
@@ -2698,7 +2733,7 @@ function renderApplyDraftList() {
 
         const badge = document.createElement("span");
         badge.className = "notice-pin-tag";
-        badge.textContent = draft.category || "소통";
+        badge.textContent = draft.category || "제이봤";
 
         const titleEl = document.createElement("strong");
         titleEl.textContent = draft.title || "(제목 없음)";
@@ -2726,7 +2761,7 @@ function renderApplyDraftList() {
         loadBtn.textContent = "불러오기";
         loadBtn.addEventListener("click", () => {
             if (draft.category) document.getElementById("applyCategory").value = draft.category;
-            if (draft.name) document.getElementById("applyName").value = draft.name;
+            prefillSoopNickname();
             document.getElementById("applyTitle").value = draft.title || "";
             const editorEl = document.getElementById("applyEditor");
             editorEl.innerHTML = "";
@@ -3137,7 +3172,7 @@ document.getElementById("applyForm").addEventListener("submit", async (event) =>
     }
 
     const editorEl = document.getElementById("applyEditor");
-    const name = document.getElementById("applyName").value.trim();
+    const name = getLoggedInAuthorNickname() || document.getElementById("applyName").value.trim();
     const category = document.getElementById("applyCategory").value;
     const title = document.getElementById("applyTitle").value.trim();
     const content = extractEditorPlainText(editorEl) || document.getElementById("applyContent").value.trim();
@@ -3165,6 +3200,7 @@ document.getElementById("applyForm").addEventListener("submit", async (event) =>
         category,
         title,
         content,
+        authorId: currentMember?.id || soopUser?.id || "",
         date: new Date().toLocaleString("ko-KR")
     };
 
@@ -3181,7 +3217,7 @@ document.getElementById("applyForm").addEventListener("submit", async (event) =>
             return;
         }
         resultEl.textContent = "제이봤 글이 정상적으로 게시되었습니다! ♡";
-        if (isAdmin) await fetchApplicationsFromSupabase();
+        if (isMemberLoggedIn()) await fetchApplicationsFromSupabase();
     } else {
         applications.unshift(newApp);
         saveLocal(APPLY_KEY, applications);
@@ -3566,6 +3602,7 @@ function openFanartUploadModal() {
     }
     pendingFanartDataUrl = "";
     document.getElementById("fanartForm").reset();
+    prefillSoopNickname();
     updateFanartUploadPreview("");
     document.getElementById("fanartUploadModal").hidden = false;
 }
@@ -3623,28 +3660,20 @@ document.getElementById("fanartFileInput").addEventListener("change", async (eve
     }
 });
 
-document.getElementById("fanartUrlInput").addEventListener("input", (event) => {
-    const url = event.target.value.trim();
-    if (!pendingFanartDataUrl) {
-        updateFanartUploadPreview(url);
-    }
-});
-
 document.getElementById("fanartForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!isMemberLoggedIn()) {
         showToast("로그인 후 팬아트를 올릴 수 있습니다.");
         return;
     }
-    const author = document.getElementById("fanartAuthor").value.trim();
+    const author = getLoggedInAuthorNickname() || document.getElementById("fanartAuthor").value.trim();
     const title = document.getElementById("fanartTitle").value.trim();
-    const urlInput = document.getElementById("fanartUrlInput").value.trim();
     const note = document.getElementById("fanartNote").value.trim();
-    const imageUrl = pendingFanartDataUrl || urlInput;
+    const imageUrl = pendingFanartDataUrl;
 
     if (!author || !title) return;
     if (!imageUrl) {
-        showToast("이미지 파일을 선택하거나 이미지 URL을 입력해 주세요.");
+        showToast("이미지 파일을 선택해 주세요.");
         return;
     }
 
@@ -3702,29 +3731,37 @@ function getSoopRedirectUri() {
     return `${window.location.origin}${window.location.pathname}`;
 }
 
+function getLoggedInAuthorNickname() {
+    return (currentMember?.nickname || soopUser?.nickname || "").trim();
+}
+
 function prefillSoopNickname() {
-    const nick = soopUser?.nickname || currentMember?.nickname || "";
-    ["applyName", "inquiryName", "fanartAuthor"].forEach((id) => {
+    const nick = getLoggedInAuthorNickname();
+    ["applyName", "fanartAuthor"].forEach((id) => {
         const input = document.getElementById(id);
         if (!input) return;
-        if (!input.dataset.prefillBound) {
-            input.dataset.prefillBound = "true";
-            input.addEventListener("input", () => {
-                delete input.dataset.prefilled;
+        input.value = nick;
+        input.readOnly = true;
+    });
+
+    const inquiryInput = document.getElementById("inquiryName");
+    if (inquiryInput) {
+        if (!inquiryInput.dataset.prefillBound) {
+            inquiryInput.dataset.prefillBound = "true";
+            inquiryInput.addEventListener("input", () => {
+                delete inquiryInput.dataset.prefilled;
             });
         }
         if (!nick) {
-            if (input.dataset.prefilled === "true") {
-                input.value = "";
-                delete input.dataset.prefilled;
+            if (inquiryInput.dataset.prefilled === "true") {
+                inquiryInput.value = "";
+                delete inquiryInput.dataset.prefilled;
             }
-            return;
+        } else if (!inquiryInput.value.trim() || inquiryInput.dataset.prefilled === "true") {
+            inquiryInput.value = nick;
+            inquiryInput.dataset.prefilled = "true";
         }
-        if (!input.value.trim() || input.dataset.prefilled === "true") {
-            input.value = nick;
-            input.dataset.prefilled = "true";
-        }
-    });
+    }
 }
 
 function applySoopUserUI() {

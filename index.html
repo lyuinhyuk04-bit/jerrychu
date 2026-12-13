@@ -325,11 +325,11 @@
             <div class="random-draw-toolbar">
                 <div class="filter-pills" id="applicationCategoryGroup" role="tablist" aria-label="제이봤 게시판 필터">
                     <button class="filter-pill active" type="button" data-app-category="all">전체</button>
-                    <button class="filter-pill" type="button" data-app-category="소통">소통</button>
-                    <button class="filter-pill" type="button" data-app-category="게임">게임</button>
-                    <button class="filter-pill" type="button" data-app-category="노래">노래</button>
-                    <button class="filter-pill" type="button" data-app-category="컨텐츠">컨텐츠</button>
-                    <button class="filter-pill" type="button" data-app-category="응원">응원</button>
+                    <button class="filter-pill" type="button" data-app-category="제이봤">제이봤</button>
+                    <button class="filter-pill" type="button" data-app-category="사연/플리">사연/플리</button>
+                    <button class="filter-pill" type="button" data-app-category="종겜츄">종겜츄</button>
+                    <button class="filter-pill" type="button" data-app-category="콘텐츠츄">콘텐츠츄</button>
+                    <button class="filter-pill" type="button" data-app-category="무섭츄">무섭츄</button>
                 </div>
             </div>
 
@@ -351,17 +351,17 @@
                             </svg>
                             <span class="jb-board-prefix">작성할 게시판</span>
                             <select id="applyCategory" class="jb-board-select">
-                                <option value="소통">잡담 / 소통</option>
-                                <option value="게임">게임 추천</option>
-                                <option value="노래">노래 신청</option>
-                                <option value="컨텐츠">컨텐츠 제안</option>
-                                <option value="응원">응원 메시지</option>
+                                <option value="제이봤">제이봤</option>
+                                <option value="사연/플리">사연/플리 (작성자·운영자만 확인)</option>
+                                <option value="종겜츄">종겜츄</option>
+                                <option value="콘텐츠츄">콘텐츠츄</option>
+                                <option value="무섭츄">무섭츄</option>
                             </select>
                         </label>
 
                         <label class="jb-author-chip" for="applyName">
                             <span>작성자</span>
-                            <input id="applyName" type="text" placeholder="SOOP 닉네임" maxlength="30" required>
+                            <input id="applyName" type="text" placeholder="로그인 닉네임" maxlength="30" readonly required>
                         </label>
                     </div>
 
@@ -861,11 +861,11 @@
         <div class="random-modal-topics">
             <div class="filter-pills" id="modalCategoryGroup" role="tablist" aria-label="뽑기 주제 선택">
                 <button class="filter-pill active" type="button" data-draw-category="all">전체</button>
-                <button class="filter-pill" type="button" data-draw-category="소통">소통</button>
-                <button class="filter-pill" type="button" data-draw-category="게임">게임</button>
-                <button class="filter-pill" type="button" data-draw-category="노래">노래</button>
-                <button class="filter-pill" type="button" data-draw-category="컨텐츠">컨텐츠</button>
-                <button class="filter-pill" type="button" data-draw-category="응원">응원</button>
+                <button class="filter-pill" type="button" data-draw-category="제이봤">제이봤</button>
+                <button class="filter-pill" type="button" data-draw-category="사연/플리">사연/플리</button>
+                <button class="filter-pill" type="button" data-draw-category="종겜츄">종겜츄</button>
+                <button class="filter-pill" type="button" data-draw-category="콘텐츠츄">콘텐츠츄</button>
+                <button class="filter-pill" type="button" data-draw-category="무섭츄">무섭츄</button>
             </div>
         </div>
 
@@ -965,7 +965,7 @@
             <div class="form-grid-2">
                 <div>
                     <label for="fanartAuthor">작가 닉네임</label>
-                    <input id="fanartAuthor" type="text" placeholder="닉네임을 입력해 주세요" maxlength="30" required>
+                    <input id="fanartAuthor" type="text" placeholder="로그인 닉네임" maxlength="30" readonly required>
                 </div>
                 <div>
                     <label for="fanartTitle">작품 제목</label>
@@ -974,10 +974,7 @@
             </div>
 
             <label for="fanartFileInput">이미지 파일 선택</label>
-            <input id="fanartFileInput" type="file" accept="image/*">
-
-            <label for="fanartUrlInput">또는 이미지 주소(URL) 입력 (선택)</label>
-            <input id="fanartUrlInput" type="url" placeholder="https://...">
+            <input id="fanartFileInput" type="file" accept="image/*" required>
 
             <div id="fanartPreviewBox" class="fanart-upload-preview" hidden>
                 <img id="fanartPreviewImg" src="" alt="업로드 미리보기">
