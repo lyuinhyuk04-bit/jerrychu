@@ -334,11 +334,9 @@ async function applySessionState(session) {
     currentAdminEmail = nickname;
     updateAuthUI();
 
-    if (isAdmin && isSupabaseConnected) {
-        const tasks = [
-            fetchApplicationsFromSupabase(),
-            fetchInquiriesFromSupabase()
-        ];
+    if (isMemberLoggedIn() && isSupabaseConnected) {
+        const tasks = [fetchApplicationsFromSupabase()];
+        if (isAdmin) tasks.push(fetchInquiriesFromSupabase());
         if (isOwner) tasks.push(fetchProfilesFromSupabase());
         await Promise.all(tasks);
     }
@@ -474,7 +472,7 @@ async function fetchProfilesFromSupabase() {
 }
 
 async function fetchApplicationsFromSupabase() {
-    if (!supabaseClient || !isAdmin) return;
+    if (!supabaseClient || !isMemberLoggedIn()) return;
     const { data, error } = await supabaseClient
         .from("applications")
         .select("*")
@@ -545,6 +543,39 @@ function updateGateCardCopy({ iconId, titleId, descId, btnId, defaultIcon, defau
     }
 }
 
+let applyPageMode = "list"; // "list" | "write"
+let activeJbPostDetailIdx = -1;
+
+function setApplyPageMode(mode) {
+    applyPageMode = mode === "write" ? "write" : "list";
+    syncApplyPageVisibility();
+}
+
+function syncApplyPageVisibility() {
+    const approved = isMemberLoggedIn();
+    const applyGate = document.getElementById("applyLoginGate");
+    const applyBoard = document.getElementById("applyBoardSection");
+    const applyArea = document.getElementById("applyMemberArea");
+    const writeBtn = document.getElementById("jbToggleWriteBtn");
+
+    if (applyGate) applyGate.hidden = approved;
+    if (!approved) {
+        if (applyBoard) applyBoard.hidden = true;
+        if (applyArea) applyArea.hidden = true;
+        if (writeBtn) writeBtn.hidden = true;
+        return;
+    }
+
+    const isWrite = applyPageMode === "write";
+    if (applyBoard) applyBoard.hidden = isWrite;
+    if (applyArea) applyArea.hidden = !isWrite;
+    if (writeBtn) {
+        writeBtn.hidden = false;
+        writeBtn.textContent = isWrite ? "← 목록으로" : "✏️ 글쓰기";
+        writeBtn.className = isWrite ? "secondary-button member-only" : "primary-button member-only";
+    }
+}
+
 function updateMemberAccessUI() {
     const approved = isMemberLoggedIn();
     const isPendingUser = !approved && currentMember?.role === "pending";
@@ -586,11 +617,6 @@ function updateMemberAccessUI() {
         nick
     });
 
-    const applyGate = document.getElementById("applyLoginGate");
-    const applyArea = document.getElementById("applyMemberArea");
-    if (applyGate) applyGate.hidden = approved;
-    if (applyArea) applyArea.hidden = !approved;
-
     const fanartGate = document.getElementById("fanartLoginGate");
     const fanartArea = document.getElementById("fanartMemberArea");
     if (fanartGate) fanartGate.hidden = approved;
@@ -599,6 +625,9 @@ function updateMemberAccessUI() {
     document.querySelectorAll(".member-only").forEach((el) => {
         el.hidden = !approved;
     });
+
+    syncApplyPageVisibility();
+    if (approved) renderApplications();
 
     const inquiryGate = document.getElementById("inquiryLoginGate");
     const inquiryWrite = document.getElementById("inquiryWritePanel");
@@ -998,6 +1027,55 @@ async function setMemberRoleByNickname(targetNickname, nextRole) {
     renderAuthModalView();
 }
 
+async function deleteMemberProfileByNickname(targetNickname) {
+    if (!isOwner) {
+        showToast("회원 삭제는 운영자만 할 수 있습니다.");
+        return;
+    }
+    const cleanNick = targetNickname.trim();
+    if (!cleanNick) return;
+    if (!confirm(`'${cleanNick}' 회원(요청 포함)을 목록에서 삭제할까요?`)) return;
+
+    if (isSupabaseConnected && supabaseClient) {
+        const { data: target } = await supabaseClient
+            .from("profiles")
+            .select("id, soop_nickname, role")
+            .ilike("soop_nickname", cleanNick)
+            .maybeSingle();
+
+        if (!target) {
+            showToast(`'${cleanNick}' 회원을 찾을 수 없습니다.`);
+            return;
+        }
+        if (target.role === "owner") {
+            showToast("운영자 본인은 삭제할 수 없습니다.");
+            return;
+        }
+
+        const { error } = await supabaseClient.from("profiles").delete().eq("id", target.id);
+        if (error) {
+            showToast("회원 삭제 중 오류가 발생했습니다. (Supabase profiles DELETE 정책 확인)");
+            return;
+        }
+
+        await fetchProfilesFromSupabase();
+        notifyAuthSync({ type: "supabase_auth_changed" });
+        showToast(`'${target.soop_nickname}' 회원을 삭제했습니다.`);
+        return;
+    }
+
+    const users = loadData(LOCAL_USERS_KEY, []);
+    const nextUsers = users.filter((u) => u.nickname.toLowerCase() !== cleanNick.toLowerCase());
+    if (nextUsers.length === users.length) {
+        showToast(`'${cleanNick}' 회원을 찾을 수 없습니다.`);
+        return;
+    }
+    saveLocal(LOCAL_USERS_KEY, nextUsers);
+    showToast(`'${cleanNick}' 회원(요청)을 삭제했습니다.`);
+    renderMemberRoleList();
+    renderAuthModalView();
+}
+
 function renderMemberRoleList() {
     const container = document.getElementById("memberRoleList");
     if (!container) return;
@@ -1076,11 +1154,17 @@ function renderMemberRoleList() {
             if (member.role !== "pending") {
                 const revokeBtn = document.createElement("button");
                 revokeBtn.type = "button";
-                revokeBtn.className = "delete-button small-btn";
+                revokeBtn.className = "secondary-button small-btn";
                 revokeBtn.textContent = "해제";
                 revokeBtn.addEventListener("click", () => setMemberRoleByNickname(member.nickname, "pending"));
                 actions.appendChild(revokeBtn);
             }
+            const delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.className = "delete-button small-btn";
+            delBtn.textContent = "삭제";
+            delBtn.addEventListener("click", () => deleteMemberProfileByNickname(member.nickname));
+            actions.appendChild(delBtn);
         }
 
         item.append(info, actions);
@@ -2060,6 +2144,9 @@ const pages = {
 
 function showPage(pageName, updateHash = true) {
     if (!pages[pageName]) return;
+    if (pageName === "apply") {
+        setApplyPageMode("list");
+    }
     Object.entries(pages).forEach(([name, element]) => {
         element.hidden = name !== pageName;
     });
@@ -2339,6 +2426,36 @@ function pickRandomApplication() {
     }, 75);
 }
 
+function openJbPostDetailModal(app, originalIndex) {
+    activeJbPostDetailIdx = originalIndex;
+    document.getElementById("jbPostDetailTitle").textContent = app.title || "(제목 없음)";
+    document.getElementById("jbPostDetailBoard").textContent = app.category || "소통";
+    document.getElementById("jbPostDetailAuthor").textContent = `작성자: ${app.name || "익명"}`;
+    document.getElementById("jbPostDetailDate").textContent = app.date || "";
+    document.getElementById("jbPostDetailBody").textContent = app.content || "";
+    const delBtn = document.getElementById("jbPostDetailDeleteBtn");
+    if (delBtn) delBtn.hidden = !isAdmin;
+    document.getElementById("jbPostDetailModal").hidden = false;
+}
+
+function closeJbPostDetailModal() {
+    activeJbPostDetailIdx = -1;
+    document.getElementById("jbPostDetailModal").hidden = true;
+}
+
+document.getElementById("closeJbPostDetailModal")?.addEventListener("click", closeJbPostDetailModal);
+document.getElementById("closeJbPostDetailConfirm")?.addEventListener("click", closeJbPostDetailModal);
+document.getElementById("jbPostDetailDeleteBtn")?.addEventListener("click", async () => {
+    if (activeJbPostDetailIdx < 0 || !applications[activeJbPostDetailIdx]) return;
+    const idx = activeJbPostDetailIdx;
+    closeJbPostDetailModal();
+    await deleteApplicationItem(applications[idx], idx);
+});
+
+document.getElementById("jbToggleWriteBtn")?.addEventListener("click", () => {
+    setApplyPageMode(applyPageMode === "write" ? "list" : "write");
+});
+
 function renderApplications() {
     const container = document.getElementById("applicationList");
     const badge = document.getElementById("applicationCountBadge");
@@ -2349,7 +2466,7 @@ function renderApplications() {
     updateResetDrawnButton();
     container.innerHTML = "";
 
-    if (!isAdmin) return;
+    if (!isMemberLoggedIn()) return;
 
     const filtered = getFilteredApplications();
 
@@ -2357,8 +2474,8 @@ function renderApplications() {
         const empty = document.createElement("div");
         empty.className = "empty-state";
         empty.textContent = applicationCategoryFilter === "all"
-            ? "아직 접수된 신청이 없습니다."
-            : `'${applicationCategoryFilter}' 주제에 접수된 신청이 없습니다.`;
+            ? "아직 작성된 제이봤 글이 없습니다. 우측 상단 '✏️ 글쓰기' 버튼으로 첫 글을 남겨 보세요!"
+            : `'${applicationCategoryFilter}' 게시판에 작성된 글이 없습니다.`;
         container.appendChild(empty);
         return;
     }
@@ -2367,65 +2484,53 @@ function renderApplications() {
         const originalIndex = applications.indexOf(app);
         const appId = getAppIdentifier(app, originalIndex);
 
-        const item = document.createElement("div");
-        item.className = "management-item";
+        const row = document.createElement("div");
+        row.className = "jb-post-row";
         if (pickedApplicationId === appId) {
-            item.classList.add("is-picked");
+            row.classList.add("is-picked");
         }
-
-        const info = document.createElement("div");
-        info.className = "management-item-info";
-        info.style.flexDirection = "column";
-        info.style.alignItems = "flex-start";
-        info.style.gap = "4px";
-
-        const topLine = document.createElement("div");
-        topLine.style.display = "flex";
-        topLine.style.gap = "8px";
-        topLine.style.alignItems = "center";
-        topLine.style.flexWrap = "wrap";
 
         const catBadge = document.createElement("span");
         catBadge.className = "notice-pin-tag";
         catBadge.textContent = app.category || "소통";
 
-        const titleEl = document.createElement("strong");
+        const titleEl = document.createElement("span");
+        titleEl.className = "jb-post-title";
         titleEl.textContent = app.title;
 
-        const metaEl = document.createElement("span");
-        metaEl.style.fontSize = "12px";
-        metaEl.style.color = "#d6c4f2";
-        metaEl.textContent = `${app.name} · ${app.date}`;
+        row.append(catBadge, titleEl);
 
-        topLine.append(catBadge, titleEl, metaEl);
-
-        if (drawnApplicationIds.has(appId)) {
+        if (isAdmin && drawnApplicationIds.has(appId)) {
             const drawnTag = document.createElement("span");
             drawnTag.className = "status-badge";
             drawnTag.textContent = pickedApplicationId === appId ? "당첨!" : "뽑힘";
-            topLine.appendChild(drawnTag);
+            row.appendChild(drawnTag);
         }
 
-        const bodyEl = document.createElement("div");
-        bodyEl.style.fontSize = "13px";
-        bodyEl.style.color = "#efe6ff";
-        bodyEl.style.whiteSpace = "pre-wrap";
-        bodyEl.textContent = app.content;
+        const authorEl = document.createElement("span");
+        authorEl.className = "jb-post-author";
+        authorEl.textContent = app.name;
 
-        info.append(topLine, bodyEl);
+        const dateEl = document.createElement("span");
+        dateEl.className = "jb-post-date";
+        dateEl.textContent = app.date || "";
 
-        const actions = document.createElement("div");
-        actions.className = "management-item-actions";
+        row.append(authorEl, dateEl);
 
-        const delBtn = document.createElement("button");
-        delBtn.className = "delete-button small-btn";
-        delBtn.type = "button";
-        delBtn.textContent = "삭제";
-        delBtn.addEventListener("click", () => deleteApplicationItem(app, originalIndex));
+        if (isAdmin) {
+            const delBtn = document.createElement("button");
+            delBtn.className = "delete-button small-btn";
+            delBtn.type = "button";
+            delBtn.textContent = "삭제";
+            delBtn.addEventListener("click", (event) => {
+                event.stopPropagation();
+                deleteApplicationItem(app, originalIndex);
+            });
+            row.appendChild(delBtn);
+        }
 
-        actions.appendChild(delBtn);
-        item.append(info, actions);
-        container.appendChild(item);
+        row.addEventListener("click", () => openJbPostDetailModal(app, originalIndex));
+        container.appendChild(row);
     });
 }
 
@@ -2540,6 +2645,8 @@ function sanitizeJeybotNode(node) {
     if (node.style?.textAlign && ["left", "center", "right"].includes(node.style.textAlign)) {
         cleanEl.style.textAlign = node.style.textAlign;
     }
+    if (node.style?.fontSize) cleanEl.style.fontSize = node.style.fontSize;
+    if (node.style?.fontFamily) cleanEl.style.fontFamily = node.style.fontFamily;
     if (node.style?.color) cleanEl.style.color = node.style.color;
     if (node.style?.backgroundColor) cleanEl.style.backgroundColor = node.style.backgroundColor;
 
@@ -2702,9 +2809,24 @@ function initJeybotEditor() {
 
     editorEl.addEventListener("input", syncApplyEditorToContent);
 
-    document.getElementById("jbEditorPreset")?.addEventListener("change", (event) => {
-        if (editorCard) editorCard.classList.toggle("is-clean", event.target.value === "clean");
-    });
+    const applyInlineSpanStyle = (prop, value) => {
+        editorEl.focus();
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount > 0 && editorEl.contains(sel.anchorNode) && !sel.isCollapsed) {
+            const range = sel.getRangeAt(0);
+            const span = document.createElement("span");
+            span.style[prop] = value;
+            span.appendChild(range.extractContents());
+            range.insertNode(span);
+            sel.removeAllRanges();
+            const nextRange = document.createRange();
+            nextRange.selectNodeContents(span);
+            sel.addRange(nextRange);
+        } else {
+            editorEl.style[prop] = value;
+        }
+        syncApplyEditorToContent();
+    };
 
     document.querySelectorAll("[data-jb-cmd]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -2721,20 +2843,13 @@ function initJeybotEditor() {
     });
 
     document.getElementById("jbSizeSelect")?.addEventListener("change", (event) => {
-        editorEl.focus();
-        document.execCommand("fontSize", false, event.target.value);
-        syncApplyEditorToContent();
+        const px = Number(event.target.value) || 16;
+        applyInlineSpanStyle("fontSize", `${px}px`);
     });
 
     document.getElementById("jbFontSelect")?.addEventListener("change", (event) => {
         const val = event.target.value;
-        if (val === "cute") {
-            editorEl.style.fontFamily = "'Jua', 'Gaegu', sans-serif";
-        } else if (val === "mono") {
-            editorEl.style.fontFamily = "ui-monospace, SFMono-Regular, Menlo, monospace";
-        } else {
-            editorEl.style.fontFamily = "";
-        }
+        applyInlineSpanStyle("fontFamily", val === "default" ? "" : val);
     });
 
     document.getElementById("jbForeColor")?.addEventListener("input", (event) => {
@@ -3076,9 +3191,14 @@ document.getElementById("applyForm").addEventListener("submit", async (event) =>
 
     showToast("제이봤에 글이 게시되었습니다! ♡");
     event.target.reset();
-    if (editorEl) editorEl.innerHTML = "";
+    if (editorEl) {
+        editorEl.innerHTML = "";
+        editorEl.style.fontSize = "";
+        editorEl.style.fontFamily = "";
+    }
     document.getElementById("applyContent").value = "";
     prefillSoopNickname();
+    setApplyPageMode("list");
 });
 
 /* ==============================
