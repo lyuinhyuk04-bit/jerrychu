@@ -556,8 +556,8 @@ function updateMemberAccessUI() {
         descId: "applyGateDesc",
         btnId: "applyGateLoginBtn",
         defaultIcon: "🔒",
-        defaultTitle: "로그인 및 회원 승인 후 신청란을 이용할 수 있어요",
-        defaultDesc: "회원가입 후 운영자가 일반회원으로 지정하면 사연과 컨텐츠를 신청할 수 있어요 ♡",
+        defaultTitle: "로그인 및 회원 승인 후 제이봤을 이용할 수 있어요",
+        defaultDesc: "회원가입 후 운영자가 일반회원으로 지정하면 제이봤에 글을 작성할 수 있어요 ♡",
         isPendingUser,
         nick
     });
@@ -770,13 +770,13 @@ function renderAuthModalView() {
         sessionInfo.innerHTML = "";
         const strong = document.createElement("strong");
         strong.textContent = currentMember?.nickname || currentAdminEmail || "회원";
-        let detailMsg = "님(⏳ 승인 대기)으로 로그인되어 있습니다. 일정표·공지사항 열람은 가능하며, 운영자가 일반회원으로 지정하면 신청란·팬아트·문의를 이용하실 수 있어요.";
+        let detailMsg = "님(⏳ 승인 대기)으로 로그인되어 있습니다. 일정표·공지사항 열람은 가능하며, 운영자가 일반회원으로 지정하면 제이봤·팬아트·문의를 이용하실 수 있어요.";
         if (isOwner) {
             detailMsg = "님(👑 운영자)으로 로그인되어 있습니다. 일정표·공지·방송 설정 및 가입 회원의 일반회원/관리자 권한 지정이 가능합니다.";
         } else if (isAdmin) {
             detailMsg = "님(🛡️ 관리자)으로 로그인되어 있습니다. 일정표·공지·방송 설정 관리가 가능하며, 회원 권한 변경은 운영자만 할 수 있습니다.";
         } else if (currentMember?.role === "member") {
-            detailMsg = "님(👤 일반 회원)으로 로그인되어 있습니다. 신청란·팬아트·문의를 자유롭게 이용하실 수 있어요!";
+            detailMsg = "님(👤 일반 회원)으로 로그인되어 있습니다. 제이봤·팬아트·문의를 자유롭게 이용하실 수 있어요!";
         }
         sessionInfo.append("현재 ", strong, detailMsg);
     }
@@ -834,7 +834,7 @@ async function submitMemberSignup(nickname, password, passwordConfirm, formEl) {
             await fetchAllFromSupabase();
             renderAuthModalView();
             notifyAuthSync({ type: "supabase_auth_changed" });
-            showToast(`✨ ${cleanNick}님, 가입 완료! 운영자가 일반회원 이상으로 승인하면 신청란·팬아트·문의를 이용할 수 있어요.`);
+            showToast(`✨ ${cleanNick}님, 가입 완료! 운영자가 일반회원 이상으로 승인하면 제이봤·팬아트·문의를 이용할 수 있어요.`);
         } else {
             showToast("가입 요청이 완료되었습니다! (Supabase 이메일 인증이 켜져 있다면 대시보드에서 꺼주세요.)");
         }
@@ -865,7 +865,7 @@ async function submitMemberSignup(nickname, password, passwordConfirm, formEl) {
     updateAuthUI();
     renderAuthModalView();
     notifyAuthSync({ type: "local_member_login", nickname: cleanNick, role: "pending" });
-    showToast(`✨ ${cleanNick}님, 가입 완료! 운영자 승인 후 신청란·팬아트·문의를 이용하실 수 있어요.`);
+    showToast(`✨ ${cleanNick}님, 가입 완료! 운영자 승인 후 제이봤·팬아트·문의를 이용하실 수 있어요.`);
     if (formEl) formEl.reset();
 }
 
@@ -2468,21 +2468,581 @@ document.getElementById("deletePickedButton").addEventListener("click", async ()
     await deleteApplicationItem(applications[idx], idx);
 });
 
-document.getElementById("applyForm").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (!isMemberLoggedIn()) {
-        showToast("로그인 후 신청란을 이용할 수 있습니다.");
-        showPage("login");
+const APPLY_DRAFT_KEY = "jerrychu_apply_drafts";
+const JEYBOT_EMOTICONS = [
+    "♡", "💜", "💙", "🧀", "✨", "🎵", "🎀", "🫧",
+    "🥺", "🎉", "🌙", "🌸", "( ˘ ³˘)♥", "(ﾉ◕ヮ◕)ﾉ*:･ﾟ✧"
+];
+
+function extractEditorPlainText(editorEl) {
+    if (!editorEl) return "";
+    const parts = [];
+    editorEl.querySelectorAll("img").forEach((img) => {
+        if (img.dataset?.label) parts.push(img.dataset.label);
+        else if (img.alt && img.alt !== "첨부 이미지") parts.push(`[이미지: ${img.alt}]`);
+        else parts.push("[이미지 첨부]");
+    });
+    const text = (editorEl.innerText || editorEl.textContent || "").replace(/\u00A0/g, " ").trim();
+    if (text) return text;
+    return parts.join("\n").trim();
+}
+
+function syncApplyEditorToContent() {
+    const editorEl = document.getElementById("applyEditor");
+    const hiddenArea = document.getElementById("applyContent");
+    if (!editorEl || !hiddenArea) return;
+    hiddenArea.value = extractEditorPlainText(editorEl);
+}
+
+function sanitizeJeybotNode(node) {
+    if (node.nodeType === Node.TEXT_NODE) {
+        return document.createTextNode(node.textContent || "");
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) {
+        return document.createDocumentFragment();
+    }
+
+    const tag = node.tagName.toUpperCase();
+    const allowedTags = new Set([
+        "DIV", "P", "BR", "SPAN", "STRONG", "B", "EM", "I", "U", "S",
+        "H2", "H3", "BLOCKQUOTE", "UL", "OL", "LI", "HR", "A", "IMG",
+        "TABLE", "THEAD", "TBODY", "TR", "TH", "TD", "FONT"
+    ]);
+    if (!allowedTags.has(tag)) {
+        const frag = document.createDocumentFragment();
+        Array.from(node.childNodes).forEach((child) => frag.appendChild(sanitizeJeybotNode(child)));
+        return frag;
+    }
+
+    const cleanEl = document.createElement(tag.toLowerCase());
+    if (node.classList.contains("jb-embedded-img")) cleanEl.classList.add("jb-embedded-img");
+    if (node.classList.contains("jb-embedded-card")) cleanEl.classList.add("jb-embedded-card");
+
+    if (tag === "A") {
+        const href = (node.getAttribute("href") || "").trim();
+        if (/^(https?:|mailto:)/i.test(href)) {
+            cleanEl.setAttribute("href", href);
+            cleanEl.setAttribute("target", "_blank");
+            cleanEl.setAttribute("rel", "noopener noreferrer");
+        }
+    } else if (tag === "IMG") {
+        const src = (node.getAttribute("src") || "").trim();
+        if (/^(https?:|data:image\/|assets\/)/i.test(src)) {
+            cleanEl.setAttribute("src", src);
+            cleanEl.setAttribute("alt", node.getAttribute("alt") || "첨부 이미지");
+        }
+        return cleanEl;
+    } else if (tag === "FONT") {
+        if (node.getAttribute("size")) cleanEl.setAttribute("size", node.getAttribute("size"));
+        if (node.getAttribute("color")) cleanEl.setAttribute("color", node.getAttribute("color"));
+    }
+
+    if (node.style?.textAlign && ["left", "center", "right"].includes(node.style.textAlign)) {
+        cleanEl.style.textAlign = node.style.textAlign;
+    }
+    if (node.style?.color) cleanEl.style.color = node.style.color;
+    if (node.style?.backgroundColor) cleanEl.style.backgroundColor = node.style.backgroundColor;
+
+    Array.from(node.childNodes).forEach((child) => cleanEl.appendChild(sanitizeJeybotNode(child)));
+    return cleanEl;
+}
+
+function getApplyDrafts() {
+    return loadData(APPLY_DRAFT_KEY, []);
+}
+
+function updateDraftCountBadge() {
+    const badge = document.getElementById("applyDraftCount");
+    if (!badge) return;
+    const count = getApplyDrafts().length;
+    badge.textContent = String(count);
+    badge.hidden = count === 0;
+}
+
+function renderApplyDraftList() {
+    const container = document.getElementById("applyDraftList");
+    if (!container) return;
+    const drafts = getApplyDrafts();
+    container.innerHTML = "";
+
+    if (drafts.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.textContent = "임시저장된 글이 없습니다. 작성 중 '임시저장' 버튼을 눌러 보관해 보세요.";
+        container.appendChild(empty);
         return;
     }
 
+    drafts.forEach((draft, idx) => {
+        const item = document.createElement("div");
+        item.className = "management-item";
+
+        const info = document.createElement("div");
+        info.className = "management-item-info";
+        info.style.flexDirection = "column";
+        info.style.alignItems = "flex-start";
+        info.style.gap = "4px";
+
+        const top = document.createElement("div");
+        top.style.display = "flex";
+        top.style.alignItems = "center";
+        top.style.gap = "8px";
+        top.style.flexWrap = "wrap";
+
+        const badge = document.createElement("span");
+        badge.className = "notice-pin-tag";
+        badge.textContent = draft.category || "소통";
+
+        const titleEl = document.createElement("strong");
+        titleEl.textContent = draft.title || "(제목 없음)";
+
+        const dateEl = document.createElement("span");
+        dateEl.style.fontSize = "12px";
+        dateEl.style.color = "#d6c4f2";
+        dateEl.textContent = draft.savedAt || "";
+
+        top.append(badge, titleEl, dateEl);
+
+        const snippet = document.createElement("div");
+        snippet.style.fontSize = "12.5px";
+        snippet.style.color = "#efe6ff";
+        snippet.textContent = (draft.text || "").slice(0, 80) || "(내용 없음)";
+
+        info.append(top, snippet);
+
+        const actions = document.createElement("div");
+        actions.className = "management-item-actions";
+
+        const loadBtn = document.createElement("button");
+        loadBtn.type = "button";
+        loadBtn.className = "secondary-button small-btn";
+        loadBtn.textContent = "불러오기";
+        loadBtn.addEventListener("click", () => {
+            if (draft.category) document.getElementById("applyCategory").value = draft.category;
+            if (draft.name) document.getElementById("applyName").value = draft.name;
+            document.getElementById("applyTitle").value = draft.title || "";
+            const editorEl = document.getElementById("applyEditor");
+            editorEl.innerHTML = "";
+            if (draft.html) {
+                const tpl = document.createElement("template");
+                tpl.innerHTML = draft.html;
+                editorEl.appendChild(sanitizeJeybotNode(tpl.content));
+            } else if (draft.text) {
+                editorEl.textContent = draft.text;
+            }
+            syncApplyEditorToContent();
+            document.getElementById("applyDraftsModal").hidden = true;
+            showToast("임시저장 글을 불러왔습니다.");
+        });
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "delete-button small-btn";
+        delBtn.textContent = "삭제";
+        delBtn.addEventListener("click", () => {
+            const next = getApplyDrafts();
+            next.splice(idx, 1);
+            saveLocal(APPLY_DRAFT_KEY, next);
+            updateDraftCountBadge();
+            renderApplyDraftList();
+        });
+
+        actions.append(loadBtn, delBtn);
+        item.append(info, actions);
+        container.appendChild(item);
+    });
+}
+
+function initJeybotEditor() {
+    const editorEl = document.getElementById("applyEditor");
+    const editorCard = document.querySelector(".jb-editor-card");
+    const popover = document.getElementById("jbToolPopover");
+    if (!editorEl) return;
+
+    let activePopoverKind = "";
+
+    const closePopover = () => {
+        activePopoverKind = "";
+        if (popover) {
+            popover.innerHTML = "";
+            popover.hidden = true;
+        }
+        document.querySelectorAll(".jb-media-btn.active").forEach((b) => b.classList.remove("active"));
+    };
+
+    const appendNodeToEditor = (node) => {
+        editorEl.focus();
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount > 0 && editorEl.contains(sel.anchorNode)) {
+            const range = sel.getRangeAt(0);
+            range.deleteContents();
+            range.insertNode(node);
+            range.setStartAfter(node);
+            range.collapse(true);
+            sel.removeAllRanges();
+            sel.addRange(range);
+        } else {
+            editorEl.appendChild(node);
+        }
+        syncApplyEditorToContent();
+    };
+
+    const toggleToolPopover = (kind, triggerBtn, buildFn) => {
+        if (!popover) return;
+        if (activePopoverKind === kind && !popover.hidden) {
+            closePopover();
+            return;
+        }
+        closePopover();
+        activePopoverKind = kind;
+        if (triggerBtn) triggerBtn.classList.add("active");
+        buildFn(popover);
+        popover.hidden = false;
+    };
+
+    editorEl.addEventListener("input", syncApplyEditorToContent);
+
+    document.getElementById("jbEditorPreset")?.addEventListener("change", (event) => {
+        if (editorCard) editorCard.classList.toggle("is-clean", event.target.value === "clean");
+    });
+
+    document.querySelectorAll("[data-jb-cmd]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            editorEl.focus();
+            document.execCommand(btn.dataset.jbCmd, false, null);
+            syncApplyEditorToContent();
+        });
+    });
+
+    document.getElementById("jbBlockSelect")?.addEventListener("change", (event) => {
+        editorEl.focus();
+        document.execCommand("formatBlock", false, event.target.value);
+        syncApplyEditorToContent();
+    });
+
+    document.getElementById("jbSizeSelect")?.addEventListener("change", (event) => {
+        editorEl.focus();
+        document.execCommand("fontSize", false, event.target.value);
+        syncApplyEditorToContent();
+    });
+
+    document.getElementById("jbFontSelect")?.addEventListener("change", (event) => {
+        const val = event.target.value;
+        if (val === "cute") {
+            editorEl.style.fontFamily = "'Jua', 'Gaegu', sans-serif";
+        } else if (val === "mono") {
+            editorEl.style.fontFamily = "ui-monospace, SFMono-Regular, Menlo, monospace";
+        } else {
+            editorEl.style.fontFamily = "";
+        }
+    });
+
+    document.getElementById("jbForeColor")?.addEventListener("input", (event) => {
+        editorEl.focus();
+        document.execCommand("foreColor", false, event.target.value);
+        syncApplyEditorToContent();
+    });
+
+    document.getElementById("jbBackColor")?.addEventListener("input", (event) => {
+        editorEl.focus();
+        document.execCommand("hiliteColor", false, event.target.value);
+        syncApplyEditorToContent();
+    });
+
+    document.getElementById("jbQuoteBtn")?.addEventListener("click", () => {
+        editorEl.focus();
+        document.execCommand("formatBlock", false, "BLOCKQUOTE");
+        syncApplyEditorToContent();
+    });
+
+    document.getElementById("jbDividerBtn")?.addEventListener("click", () => {
+        editorEl.focus();
+        document.execCommand("insertHorizontalRule", false, null);
+        syncApplyEditorToContent();
+    });
+
+    document.getElementById("jbTableBtn")?.addEventListener("click", () => {
+        const table = document.createElement("table");
+        const tbody = document.createElement("tbody");
+        for (let r = 0; r < 2; r += 1) {
+            const tr = document.createElement("tr");
+            for (let c = 0; c < 2; c += 1) {
+                const cell = document.createElement(r === 0 ? "th" : "td");
+                cell.textContent = r === 0 ? `항목 ${c + 1}` : "내용";
+                tr.appendChild(cell);
+            }
+            tbody.appendChild(tr);
+        }
+        table.appendChild(tbody);
+        appendNodeToEditor(table);
+    });
+
+    document.getElementById("jbLinkBtn")?.addEventListener("click", (event) => {
+        toggleToolPopover("link", event.currentTarget, (box) => {
+            const urlInput = document.createElement("input");
+            urlInput.type = "url";
+            urlInput.placeholder = "링크 주소 입력 (https://...)";
+            const textInput = document.createElement("input");
+            textInput.type = "text";
+            textInput.placeholder = "표시할 문구 (선택)";
+            const insertBtn = document.createElement("button");
+            insertBtn.type = "button";
+            insertBtn.className = "primary-button small-btn";
+            insertBtn.textContent = "링크 추가";
+            insertBtn.addEventListener("click", () => {
+                const href = urlInput.value.trim();
+                if (!/^https?:\/\//i.test(href)) {
+                    showToast("https:// 로 시작하는 주소를 입력해 주세요.");
+                    return;
+                }
+                const a = document.createElement("a");
+                a.href = href;
+                a.target = "_blank";
+                a.rel = "noopener noreferrer";
+                a.textContent = textInput.value.trim() || href;
+                appendNodeToEditor(a);
+                closePopover();
+            });
+            box.append(urlInput, textInput, insertBtn);
+        });
+    });
+
+    document.getElementById("jbImageFileInput")?.addEventListener("change", async (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file || !file.type.startsWith("image/")) return;
+        try {
+            const dataUrl = await compressImageFile(file);
+            const img = document.createElement("img");
+            img.src = dataUrl;
+            img.alt = file.name;
+            img.className = "jb-embedded-img";
+            appendNodeToEditor(img);
+            closePopover();
+        } catch {
+            showToast("이미지를 불러오는 중 오류가 발생했습니다.");
+        }
+    });
+
+    document.getElementById("jbInsertImageBtn")?.addEventListener("click", (event) => {
+        toggleToolPopover("image", event.currentTarget, (box) => {
+            const fileBtn = document.createElement("button");
+            fileBtn.type = "button";
+            fileBtn.className = "secondary-button small-btn";
+            fileBtn.textContent = "📁 파일 선택";
+            fileBtn.addEventListener("click", () => document.getElementById("jbImageFileInput").click());
+
+            const urlInput = document.createElement("input");
+            urlInput.type = "url";
+            urlInput.placeholder = "또는 이미지 URL 입력 (https://...)";
+
+            const addBtn = document.createElement("button");
+            addBtn.type = "button";
+            addBtn.className = "primary-button small-btn";
+            addBtn.textContent = "넣기";
+            addBtn.addEventListener("click", () => {
+                const src = urlInput.value.trim();
+                if (!/^https?:\/\//i.test(src)) {
+                    showToast("올바른 이미지 URL을 입력해 주세요.");
+                    return;
+                }
+                const img = document.createElement("img");
+                img.src = src;
+                img.alt = "첨부 이미지";
+                img.className = "jb-embedded-img";
+                appendNodeToEditor(img);
+                closePopover();
+            });
+            box.append(fileBtn, urlInput, addBtn);
+        });
+    });
+
+    document.getElementById("jbInsertVodBtn")?.addEventListener("click", (event) => {
+        toggleToolPopover("vod", event.currentTarget, (box) => {
+            const titleInput = document.createElement("input");
+            titleInput.type = "text";
+            titleInput.placeholder = "VOD 제목 (예: 지난 방송 하이라이트)";
+            const urlInput = document.createElement("input");
+            urlInput.type = "url";
+            urlInput.placeholder = "VOD 링크 URL (https://...)";
+            const addBtn = document.createElement("button");
+            addBtn.type = "button";
+            addBtn.className = "primary-button small-btn";
+            addBtn.textContent = "VOD 첨부";
+            addBtn.addEventListener("click", () => {
+                const url = urlInput.value.trim();
+                if (!/^https?:\/\//i.test(url)) {
+                    showToast("VOD 링크 주소(https://...)를 입력해 주세요.");
+                    return;
+                }
+                const card = document.createElement("div");
+                card.className = "jb-embedded-card";
+                const strong = document.createElement("strong");
+                strong.textContent = `🎬 ${titleInput.value.trim() || "SOOP VOD"}`;
+                const link = document.createElement("a");
+                link.href = url;
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+                link.style.display = "block";
+                link.style.marginTop = "4px";
+                link.textContent = url;
+                card.append(strong, link);
+                appendNodeToEditor(card);
+                closePopover();
+            });
+            box.append(titleInput, urlInput, addBtn);
+        });
+    });
+
+    document.getElementById("jbEmoticonBtn")?.addEventListener("click", (event) => {
+        toggleToolPopover("emoticon", event.currentTarget, (box) => {
+            const grid = document.createElement("div");
+            grid.className = "jb-emote-grid";
+            JEYBOT_EMOTICONS.forEach((emote) => {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "jb-emote-btn";
+                btn.textContent = emote;
+                btn.addEventListener("click", () => {
+                    appendNodeToEditor(document.createTextNode(`${emote} `));
+                });
+                grid.appendChild(btn);
+            });
+            box.appendChild(grid);
+        });
+    });
+
+    document.getElementById("jbInsertPollBtn")?.addEventListener("click", (event) => {
+        toggleToolPopover("poll", event.currentTarget, (box) => {
+            const qInput = document.createElement("input");
+            qInput.type = "text";
+            qInput.placeholder = "투표 질문 (예: 오늘 컨텐츠 추천!)";
+            const o1Input = document.createElement("input");
+            o1Input.type = "text";
+            o1Input.placeholder = "항목 1";
+            const o2Input = document.createElement("input");
+            o2Input.type = "text";
+            o2Input.placeholder = "항목 2";
+            const addBtn = document.createElement("button");
+            addBtn.type = "button";
+            addBtn.className = "primary-button small-btn";
+            addBtn.textContent = "투표 넣기";
+            addBtn.addEventListener("click", () => {
+                const q = qInput.value.trim();
+                const o1 = o1Input.value.trim();
+                const o2 = o2Input.value.trim();
+                if (!q || !o1 || !o2) {
+                    showToast("질문과 두 개의 항목을 입력해 주세요.");
+                    return;
+                }
+                const card = document.createElement("div");
+                card.className = "jb-embedded-card";
+                const title = document.createElement("strong");
+                title.textContent = `🗳️ [투표] ${q}`;
+                const list = document.createElement("div");
+                list.style.marginTop = "4px";
+                list.textContent = `1) ${o1}  ·  2) ${o2}`;
+                card.append(title, list);
+                appendNodeToEditor(card);
+                closePopover();
+            });
+            box.append(qInput, o1Input, o2Input, addBtn);
+        });
+    });
+
+    document.getElementById("applySaveDraftBtn")?.addEventListener("click", () => {
+        syncApplyEditorToContent();
+        const draft = {
+            id: Date.now(),
+            category: document.getElementById("applyCategory").value,
+            name: document.getElementById("applyName").value.trim(),
+            title: document.getElementById("applyTitle").value.trim(),
+            html: editorEl.innerHTML,
+            text: extractEditorPlainText(editorEl),
+            savedAt: new Date().toLocaleString("ko-KR")
+        };
+        if (!draft.title && !draft.text) {
+            showToast("임시저장할 제목이나 내용을 입력해 주세요.");
+            return;
+        }
+        const drafts = getApplyDrafts();
+        drafts.unshift(draft);
+        saveLocal(APPLY_DRAFT_KEY, drafts.slice(0, 15));
+        updateDraftCountBadge();
+        showToast("📝 게시글을 임시저장했습니다.");
+    });
+
+    document.getElementById("applyDraftsBtn")?.addEventListener("click", () => {
+        renderApplyDraftList();
+        document.getElementById("applyDraftsModal").hidden = false;
+    });
+    document.getElementById("closeApplyDraftsModal")?.addEventListener("click", () => {
+        document.getElementById("applyDraftsModal").hidden = true;
+    });
+    document.getElementById("closeApplyDraftsConfirm")?.addEventListener("click", () => {
+        document.getElementById("applyDraftsModal").hidden = true;
+    });
+
+    document.getElementById("applyPreviewBtn")?.addEventListener("click", () => {
+        syncApplyEditorToContent();
+        document.getElementById("applyPreviewBoard").textContent = document.getElementById("applyCategory").value;
+        document.getElementById("applyPreviewAuthor").textContent = `작성자: ${document.getElementById("applyName").value.trim() || "익명"}`;
+        document.getElementById("applyPreviewSubject").textContent = document.getElementById("applyTitle").value.trim() || "(제목 없음)";
+        const previewBody = document.getElementById("applyPreviewBody");
+        previewBody.innerHTML = "";
+        if (editorEl.childNodes.length > 0 && (extractEditorPlainText(editorEl) || editorEl.querySelector("img"))) {
+            Array.from(editorEl.childNodes).forEach((child) => previewBody.appendChild(sanitizeJeybotNode(child)));
+        } else {
+            previewBody.textContent = document.getElementById("applyContent").value.trim() || "(작성된 내용이 없습니다.)";
+        }
+        document.getElementById("applyPreviewModal").hidden = false;
+    });
+    document.getElementById("closeApplyPreviewModal")?.addEventListener("click", () => {
+        document.getElementById("applyPreviewModal").hidden = true;
+    });
+    document.getElementById("closeApplyPreviewConfirm")?.addEventListener("click", () => {
+        document.getElementById("applyPreviewModal").hidden = true;
+    });
+    document.getElementById("applyPreviewSubmitBtn")?.addEventListener("click", () => {
+        document.getElementById("applyPreviewModal").hidden = true;
+        document.getElementById("applyForm").requestSubmit();
+    });
+
+    updateDraftCountBadge();
+}
+
+initJeybotEditor();
+
+document.getElementById("applyForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!isMemberLoggedIn()) {
+        showToast("로그인 및 회원 승인 후 제이봤을 이용할 수 있습니다.");
+        openAdminModal("login");
+        return;
+    }
+
+    const editorEl = document.getElementById("applyEditor");
     const name = document.getElementById("applyName").value.trim();
     const category = document.getElementById("applyCategory").value;
     const title = document.getElementById("applyTitle").value.trim();
-    const content = document.getElementById("applyContent").value.trim();
+    const content = extractEditorPlainText(editorEl) || document.getElementById("applyContent").value.trim();
     const resultEl = document.getElementById("applyResult");
 
-    if (!name || !title || !content) return;
+    if (!name) {
+        showToast("작성자 닉네임을 입력해 주세요.");
+        document.getElementById("applyName").focus();
+        return;
+    }
+    if (!title) {
+        showToast("게시글 제목을 입력해 주세요.");
+        document.getElementById("applyTitle").focus();
+        return;
+    }
+    if (!content) {
+        showToast("게시글 본문을 입력해 주세요.");
+        editorEl?.focus();
+        return;
+    }
 
     const newApp = {
         id: Date.now(),
@@ -2501,21 +3061,24 @@ document.getElementById("applyForm").addEventListener("submit", async (event) =>
             content
         });
         if (error) {
-            console.error("Supabase 신청 저장 오류:", error);
+            console.error("Supabase 제이봤 저장 오류:", error);
             showToast("서버 저장 중 오류가 발생했습니다.");
             return;
         }
-        resultEl.textContent = "신청 내용이 정상적으로 접수되었습니다! ♡";
+        resultEl.textContent = "제이봤 글이 정상적으로 게시되었습니다! ♡";
         if (isAdmin) await fetchApplicationsFromSupabase();
     } else {
         applications.unshift(newApp);
         saveLocal(APPLY_KEY, applications);
         renderApplications();
-        resultEl.textContent = "신청 내용이 이 브라우저에 저장되었습니다. ♡";
+        resultEl.textContent = "제이봤 글이 이 브라우저에 게시되었습니다. ♡";
     }
 
-    showToast("신청이 접수되었습니다! ♡");
+    showToast("제이봤에 글이 게시되었습니다! ♡");
     event.target.reset();
+    if (editorEl) editorEl.innerHTML = "";
+    document.getElementById("applyContent").value = "";
+    prefillSoopNickname();
 });
 
 /* ==============================
@@ -3067,8 +3630,8 @@ function renderSoopAuthView({ statusBox, guestPanel, userPanel, startBtn, userSu
     if (soopUser?.nickname) {
         title.textContent = `💙 ${soopUser.nickname}님으로 로그인됨`;
         desc.textContent = soopUser.id
-            ? `SOOP 아이디: ${soopUser.id} · 신청란/문의/팬아트 작성 시 닉네임이 자동 입력됩니다.`
-            : "신청란·문의·팬아트 작성 시 SOOP 닉네임이 자동 입력됩니다.";
+            ? `SOOP 아이디: ${soopUser.id} · 제이봤/문의/팬아트 작성 시 닉네임이 자동 입력됩니다.`
+            : "제이봤·문의·팬아트 작성 시 SOOP 닉네임이 자동 입력됩니다.";
         if (userSummary) userSummary.textContent = `현재 ${soopUser.nickname}님(SOOP)으로 로그인되어 있습니다.`;
     } else if (isSoopOAuthConfigured()) {
         title.textContent = "💙 SOOP Open API 연결 준비됨";

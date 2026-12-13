@@ -2263,6 +2263,480 @@ footer p {
     font-size: 11.5px;
 }
 
+/* ========================================
+   14-5. 제이봤 (SOOP 스타일 글쓰기 에디터 UI)
+======================================== */
+
+.jb-page {
+    max-width: 1020px;
+}
+
+.jb-compose-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.jb-compose-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.jb-header-card,
+.jb-editor-card {
+    padding: 0;
+    overflow: hidden;
+}
+
+.jb-header-card {
+    padding: 18px 22px 16px;
+}
+
+.jb-board-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.jb-board-select-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    cursor: pointer;
+}
+
+.jb-board-icon {
+    width: 18px;
+    height: 18px;
+    color: #b7e5ff;
+    flex-shrink: 0;
+}
+
+.jb-board-prefix {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-muted);
+}
+
+.jb-board-select {
+    width: auto;
+    min-width: 155px;
+    margin: 0;
+    padding: 6px 28px 6px 10px;
+    border-radius: 10px;
+    font-size: 13.5px;
+    font-weight: 700;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+}
+
+.jb-author-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    font-size: 12px;
+    color: #d6c4f2;
+}
+
+.jb-author-chip input {
+    width: 130px;
+    margin: 0;
+    padding: 4px 6px;
+    border: none;
+    background: transparent;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--white);
+}
+
+.jb-author-chip input:focus {
+    box-shadow: none;
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.jb-title-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.jb-title-input {
+    flex: 1;
+    margin: 0;
+    padding: 8px 4px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--white);
+}
+
+.jb-title-input::placeholder {
+    color: rgba(236, 224, 255, 0.52);
+    font-weight: 600;
+}
+
+.jb-title-input:focus {
+    box-shadow: none;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.jb-drafts-btn {
+    padding: 8px 14px;
+    border-radius: 12px;
+    font-size: 12.5px;
+    border-color: rgba(160, 219, 255, 0.55);
+    color: #d8f1ff;
+    white-space: nowrap;
+}
+
+.jb-draft-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    margin-left: 4px;
+    border-radius: 999px;
+    background: rgba(160, 219, 255, 0.28);
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.jb-media-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 20px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.04);
+}
+
+.jb-media-tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.jb-media-btn {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 54px;
+    padding: 6px 10px;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 700;
+    transition: all 0.2s ease;
+}
+
+.jb-media-btn svg {
+    width: 21px;
+    height: 21px;
+}
+
+.jb-media-btn:hover,
+.jb-media-btn.active {
+    background: rgba(196, 155, 255, 0.22);
+    color: var(--white);
+    box-shadow: 0 0 14px rgba(196, 155, 255, 0.26);
+}
+
+.jb-media-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.jb-info-badge {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 800;
+    color: #efe1ff;
+    background: rgba(255, 255, 255, 0.18);
+    cursor: help;
+}
+
+.jb-preset-select {
+    width: auto;
+    margin: 0;
+    padding: 6px 12px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+}
+
+.jb-tool-popover {
+    padding: 12px 20px;
+    background: rgba(45, 31, 82, 0.65);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.jb-tool-popover input {
+    margin: 0;
+    flex: 1;
+    min-width: 180px;
+    padding: 8px 12px;
+    font-size: 13px;
+}
+
+.jb-emote-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.jb-emote-btn {
+    padding: 6px 10px;
+    border-radius: 10px;
+    font-size: 15px;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: var(--white);
+    transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.jb-emote-btn:hover {
+    transform: translateY(-2px);
+    background: rgba(196, 155, 255, 0.34);
+}
+
+.jb-format-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 9px 18px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.jb-editor-card.is-clean .jb-format-bar {
+    display: none;
+}
+
+.jb-toolbar-select {
+    width: auto;
+    margin: 0;
+    padding: 5px 8px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.jb-tb-divider {
+    width: 1px;
+    height: 18px;
+    margin: 0 6px;
+    background: rgba(255, 255, 255, 0.22);
+}
+
+.jb-fmt-btn,
+.jb-color-btn {
+    min-width: 30px;
+    height: 30px;
+    padding: 0 7px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    margin: 0;
+    transition: all 0.18s ease;
+}
+
+.jb-fmt-btn svg {
+    width: 16px;
+    height: 16px;
+}
+
+.jb-fmt-btn:hover,
+.jb-color-btn:hover {
+    background: rgba(196, 155, 255, 0.24);
+    color: var(--white);
+}
+
+.jb-color-btn {
+    position: relative;
+}
+
+.jb-color-btn input[type="color"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    padding: 0;
+    margin: 0;
+    cursor: pointer;
+}
+
+.jb-bg-letter {
+    padding: 0 4px;
+    border-bottom: 2px solid #b68cff;
+}
+
+.jb-body-wrap {
+    padding: 18px 22px 24px;
+}
+
+.jb-editor-body {
+    min-height: 320px;
+    outline: none;
+    font-size: 15.5px;
+    line-height: 1.7;
+    color: var(--white);
+    word-break: break-word;
+}
+
+.jb-editor-body:empty::before {
+    content: attr(data-placeholder);
+    color: rgba(235, 222, 255, 0.45);
+    pointer-events: none;
+}
+
+.jb-editor-body blockquote {
+    margin: 10px 0;
+    padding: 10px 14px;
+    border-left: 3px solid #c69bff;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 0 12px 12px 0;
+}
+
+.jb-editor-body hr {
+    border: none;
+    height: 1px;
+    margin: 14px 0;
+    background: rgba(255, 255, 255, 0.24);
+}
+
+.jb-editor-body a {
+    color: #9fe0ff;
+    text-decoration: underline;
+}
+
+.jb-editor-body table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0;
+}
+
+.jb-editor-body th,
+.jb-editor-body td {
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    padding: 8px 10px;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.jb-embedded-img {
+    display: block;
+    max-width: 100%;
+    max-height: 360px;
+    margin: 10px 0;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+}
+
+.jb-embedded-card {
+    margin: 10px 0;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(196, 155, 255, 0.35);
+    font-size: 13.5px;
+    line-height: 1.5;
+}
+
+.jb-bottom-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.jb-bottom-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.jb-bottom-btn {
+    min-width: 94px;
+    border-radius: 12px;
+    padding: 10px 18px;
+}
+
+.jb-submit-btn {
+    min-width: 104px;
+    border-radius: 12px;
+    padding: 10px 22px;
+}
+
+.jb-preview-modal {
+    width: min(640px, 100%);
+}
+
+.jb-preview-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.jb-preview-subject {
+    margin: 0 0 12px;
+    font-size: 20px;
+    font-weight: 800;
+}
+
+.jb-preview-body {
+    min-height: 160px;
+    padding: 16px;
+    margin-bottom: 14px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    line-height: 1.65;
+    word-break: break-word;
+}
+
 [hidden] {
     display: none !important;
 }
@@ -2405,6 +2879,29 @@ footer p {
     .management-item-actions {
         width: 100%;
         justify-content: flex-end;
+    }
+
+    .jb-header-card {
+        padding: 14px 14px 12px;
+    }
+
+    .jb-title-row {
+        flex-wrap: wrap;
+    }
+
+    .jb-title-input {
+        font-size: 17px;
+    }
+
+    .jb-media-bar,
+    .jb-format-bar,
+    .jb-body-wrap {
+        padding-left: 14px;
+        padding-right: 14px;
+    }
+
+    .jb-editor-body {
+        min-height: 220px;
     }
 }
 
