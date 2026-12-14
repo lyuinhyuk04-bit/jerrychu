@@ -2161,6 +2161,44 @@ label {
     color: #bde6ff;
 }
 
+.soop-login-button.is-pending-approval {
+    border-color: rgba(255, 224, 152, 0.58);
+    box-shadow: 0 0 14px rgba(255, 210, 130, 0.25);
+}
+
+.approval-panel-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.approval-request-note {
+    margin-top: 6px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(226, 200, 255, 0.22);
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: #f4ecff;
+}
+
+.approval-request-meta {
+    margin-top: 4px;
+    font-size: 11.5px;
+    color: rgba(235, 226, 255, 0.72);
+}
+
+.management-item-avatar {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    flex-shrink: 0;
+}
+
 .auth-tabs {
     margin-bottom: 16px;
 }

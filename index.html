@@ -820,10 +820,76 @@
             </div>
 
             <div class="modal-buttons">
+                <button id="openApprovalFromProfileBtn" class="primary-button" type="button">✅ 회원 승인</button>
                 <button id="syncRefreshBtn" class="secondary-button" type="button">↻ 새로고침</button>
                 <button id="profileSwitchSoopBtn" class="secondary-button" type="button">🔄 계정 전환</button>
                 <button id="adminLogoutBtn" class="secondary-button" type="button">로그아웃</button>
                 <button id="profileUnlinkBtn" class="delete-button" type="button">연동 해제</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== 모달 6-1: 회원 승인 받는 곳 (승인 신청 & 운영자 승인 관리) ==================== -->
+<div id="approvalModal" class="modal" hidden>
+    <div class="modal-content glass-modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="approvalModalTitle">
+        <div class="card-title">
+            <h2 id="approvalModalTitle">✅ 회원 승인</h2>
+            <button id="closeApprovalModal" class="close-button" type="button" aria-label="닫기">✕</button>
+        </div>
+
+        <div id="approvalGuestPanel">
+            <div class="connection-box">
+                <strong>💙 SOOP 로그인 후 승인 신청을 할 수 있어요</strong>
+                <div>SOOP 계정으로 먼저 로그인하시면 일반회원 승인을 신청하고 상태를 확인할 수 있습니다.</div>
+            </div>
+            <div class="modal-buttons">
+                <button id="approvalGuestLoginBtn" class="primary-button" type="button">💙 SOOP 로그인하기 ↗</button>
+            </div>
+        </div>
+
+        <div id="approvalMemberPanel" class="admin-session-panel" hidden>
+            <div class="profile-hero-card">
+                <img id="approvalCardAvatar" class="profile-hero-avatar" src="assets/jerrychu-character.png" alt="SOOP 프로필 이미지" onerror="this.src='assets/jerrychu-character.png'">
+                <div class="profile-hero-info">
+                    <div class="profile-hero-name-row">
+                        <strong id="approvalCardNick">SOOP 회원</strong>
+                        <span id="approvalCardRoleBadge" class="notice-pin-tag">⏳ 승인 대기</span>
+                    </div>
+                    <div id="approvalCardId" class="profile-hero-id">SOOP ID: -</div>
+                </div>
+            </div>
+
+            <div id="approvalStatusBox" class="connection-box"></div>
+
+            <form id="approvalRequestForm" class="stack-form" hidden>
+                <label for="approvalMessageInput">승인 신청 한마디 (닉네임 · SOOP ID와 함께 전달돼요)</label>
+                <textarea id="approvalMessageInput" rows="3" maxlength="200" placeholder="예: 제리츄 팬입니다! 제이봤·팬아트·문의 이용을 위해 일반회원 승인 부탁드려요 ♡"></textarea>
+                <div class="modal-buttons">
+                    <button id="submitApprovalRequestBtn" type="submit" class="primary-button">📩 승인 신청하기</button>
+                </div>
+            </form>
+
+            <div id="ownerApprovalPanel" class="member-role-section owner-only" hidden>
+                <div class="member-role-header">
+                    <div class="approval-panel-title-row">
+                        <h3>👑 승인 요청 관리 (운영자 전용)</h3>
+                        <span id="ownerPendingCountBadge" class="status-badge">대기 0명</span>
+                    </div>
+                    <span class="role-hint">승인 대기 중인 회원을 바로 일반회원 또는 관리자로 승인할 수 있어요</span>
+                </div>
+
+                <div class="designate-row">
+                    <input id="approvalGrantNicknameInput" type="text" placeholder="SOOP 아이디 또는 닉네임" maxlength="40">
+                    <select id="approvalGrantRoleSelect" aria-label="지정할 권한">
+                        <option value="member">일반 회원</option>
+                        <option value="admin">관리자</option>
+                        <option value="pending">승인 대기 (해제)</option>
+                    </select>
+                    <button id="approvalGrantBtn" class="primary-button small-btn" type="button">승인</button>
+                </div>
+
+                <div id="approvalQueueList" class="management-list member-role-list"></div>
             </div>
         </div>
     </div>
