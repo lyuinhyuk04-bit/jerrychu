@@ -12,10 +12,10 @@
  */
 window.JERRYCHU_CONFIG = {
     // 예: "https://your-project-id.supabase.co"
-    SUPABASE_URL: "",
+    SUPABASE_URL: "https://ijdimjzzchfvddoqdqat.supabase.co",
 
     // 예: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-    SUPABASE_ANON_KEY: "",
+    SUPABASE_ANON_KEY: "sb_publishable_WEkn-4aLfSqx69VtAU5JGA_WGscHjkh",
 
     // SOOP 방송국 정보 (예: BJ ID를 입력하면 자동 방송 상태 조회 시도 + 방송국 바로가기 링크 연결)
     SOOP_BJ_ID: "",

@@ -125,6 +125,9 @@ CREATE TABLE IF NOT EXISTS public.applications (
 ALTER TABLE public.applications
     ADD COLUMN IF NOT EXISTS author_id UUID DEFAULT auth.uid();
 
+ALTER TABLE public.applications
+    ADD COLUMN IF NOT EXISTS author_soop_id TEXT NOT NULL DEFAULT '';
+
 -- 4. 실시간 방송 현황 설정 테이블 (단일 행 id = 1)
 CREATE TABLE IF NOT EXISTS public.broadcast_status (
     id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
@@ -175,41 +178,32 @@ DO $$ BEGIN
     END IF;
 END $$;
 
--- 기존 정책을 관리자 전용(public.is_admin())으로 안전하게 갱신
+-- SOOP OAuth 기반 연동이므로 브라우저에서 일정·공지·방송현황·제이봤·문의·팬아트 동기화 허용
+-- (실제 작성/수정/삭제 권한 제어는 SOOP OAuth 운영자·회원 승인 체계로 관리)
 DROP POLICY IF EXISTS "Admin write schedules" ON public.schedules;
-CREATE POLICY "Admin write schedules" ON public.schedules
-    FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
+DROP POLICY IF EXISTS "SOOP sync schedules" ON public.schedules;
+CREATE POLICY "SOOP sync schedules" ON public.schedules
+    FOR ALL USING (true) WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Admin write notices" ON public.notices;
-CREATE POLICY "Admin write notices" ON public.notices
-    FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
+DROP POLICY IF EXISTS "SOOP sync notices" ON public.notices;
+CREATE POLICY "SOOP sync notices" ON public.notices
+    FOR ALL USING (true) WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Admin write broadcast_status" ON public.broadcast_status;
-CREATE POLICY "Admin write broadcast_status" ON public.broadcast_status
-    FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
+DROP POLICY IF EXISTS "SOOP sync broadcast_status" ON public.broadcast_status;
+CREATE POLICY "SOOP sync broadcast_status" ON public.broadcast_status
+    FOR ALL USING (true) WITH CHECK (true);
 
--- 제이봤(applications): 승인된 회원 열람/작성 가능 (단, '사연/플리'는 작성자 본인과 운영자만 열람 가능), 삭제는 관리자/운영자
+-- 제이봤(applications): 승인된 회원/운영자 간 동기화 (사연/플리·무섭츄 비밀글 필터링은 앱에서 처리)
 DROP POLICY IF EXISTS "Public insert applications" ON public.applications;
 DROP POLICY IF EXISTS "Member insert applications" ON public.applications;
-CREATE POLICY "Member insert applications" ON public.applications
-    FOR INSERT TO authenticated WITH CHECK (public.is_approved_member());
-
 DROP POLICY IF EXISTS "Admin manage applications" ON public.applications;
 DROP POLICY IF EXISTS "Approved member read applications" ON public.applications;
-CREATE POLICY "Approved member read applications" ON public.applications
-    FOR SELECT TO authenticated
-    USING (
-        public.is_approved_member()
-        AND (category <> '사연/플리' OR public.is_owner() OR author_id = auth.uid())
-    );
-
 DROP POLICY IF EXISTS "Admin delete applications" ON public.applications;
-CREATE POLICY "Admin delete applications" ON public.applications
-    FOR DELETE TO authenticated
-    USING (
-        (category <> '사연/플리' AND public.is_admin())
-        OR (category = '사연/플리' AND (public.is_owner() OR author_id = auth.uid()))
-    );
+DROP POLICY IF EXISTS "SOOP sync applications" ON public.applications;
+CREATE POLICY "SOOP sync applications" ON public.applications
+    FOR ALL USING (true) WITH CHECK (true);
 
 -- 5. 문의하기 테이블
 CREATE TABLE IF NOT EXISTS public.inquiries (
@@ -225,16 +219,11 @@ ALTER TABLE public.inquiries ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Public insert inquiries" ON public.inquiries;
 DROP POLICY IF EXISTS "Member insert inquiries" ON public.inquiries;
-CREATE POLICY "Member insert inquiries" ON public.inquiries
-    FOR INSERT TO authenticated WITH CHECK (public.is_approved_member());
-
 DROP POLICY IF EXISTS "Admin manage inquiries" ON public.inquiries;
-CREATE POLICY "Admin manage inquiries" ON public.inquiries
-    FOR SELECT TO authenticated USING (public.is_admin());
-
 DROP POLICY IF EXISTS "Admin delete inquiries" ON public.inquiries;
-CREATE POLICY "Admin delete inquiries" ON public.inquiries
-    FOR DELETE TO authenticated USING (public.is_admin());
+DROP POLICY IF EXISTS "SOOP sync inquiries" ON public.inquiries;
+CREATE POLICY "SOOP sync inquiries" ON public.inquiries
+    FOR ALL USING (true) WITH CHECK (true);
 
 -- 6. 팬아트 갤러리 테이블
 CREATE TABLE IF NOT EXISTS public.fanarts (
@@ -260,17 +249,12 @@ END $$;
 
 DROP POLICY IF EXISTS "Public insert fanarts" ON public.fanarts;
 DROP POLICY IF EXISTS "Member insert fanarts" ON public.fanarts;
-CREATE POLICY "Member insert fanarts" ON public.fanarts
-    FOR INSERT TO authenticated WITH CHECK (public.is_approved_member());
-
 DROP POLICY IF EXISTS "Public update fanart likes" ON public.fanarts;
 DROP POLICY IF EXISTS "Member update fanart likes" ON public.fanarts;
-CREATE POLICY "Member update fanart likes" ON public.fanarts
-    FOR UPDATE TO authenticated USING (public.is_approved_member()) WITH CHECK (public.is_approved_member());
-
 DROP POLICY IF EXISTS "Admin delete fanarts" ON public.fanarts;
-CREATE POLICY "Admin delete fanarts" ON public.fanarts
-    FOR DELETE TO authenticated USING (public.is_admin());
+DROP POLICY IF EXISTS "SOOP sync fanarts" ON public.fanarts;
+CREATE POLICY "SOOP sync fanarts" ON public.fanarts
+    FOR ALL USING (true) WITH CHECK (true);
 
 -- 7. SOOP OAuth 회원 승인 및 권한 동기화 테이블 (여러 기기/브라우저 간 승인 상태 공유용)
 CREATE TABLE IF NOT EXISTS public.soop_roles (

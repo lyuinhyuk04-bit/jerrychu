@@ -306,9 +306,10 @@ async function initDataLayer() {
     }
 
     syncAuthStateFromSoopUser();
-    updateAuthUI();
+    applySoopUserUI();
     renderAllSchedules();
     renderNotices();
+    renderFanarts();
     await refreshLiveStatus();
 }
 
@@ -553,11 +554,15 @@ async function fetchAllFromSupabase() {
             saveLocal(FANART_KEY, fanarts);
         }
 
-        if (isAdmin) {
+        await fetchSoopRolesFromSupabase();
+        syncAuthStateFromSoopUser();
+
+        if (isMemberLoggedIn()) {
             await fetchApplicationsFromSupabase();
+        }
+        if (isAdmin) {
             await fetchInquiriesFromSupabase();
         }
-        await fetchSoopRolesFromSupabase();
     } catch (error) {
         console.error("Supabase 데이터 조회 오류:", error);
     }
@@ -597,7 +602,7 @@ async function fetchApplicationsFromSupabase() {
             category: row.category || "제이봤",
             title: row.title,
             content: row.content,
-            authorId: row.author_id || "",
+            authorId: row.author_soop_id || row.author_id || "",
             date: new Date(row.created_at).toLocaleString("ko-KR")
         }));
         renderApplications();
@@ -621,8 +626,20 @@ function subscribeSupabaseRealtime() {
                 await fetchAllFromSupabase();
                 await refreshLiveStatus();
             })
+            .on("postgres_changes", { event: "*", schema: "public", table: "applications" }, async () => {
+                if (isMemberLoggedIn()) await fetchApplicationsFromSupabase();
+            })
+            .on("postgres_changes", { event: "*", schema: "public", table: "inquiries" }, async () => {
+                if (isAdmin) await fetchInquiriesFromSupabase();
+            })
+            .on("postgres_changes", { event: "*", schema: "public", table: "fanarts" }, async () => {
+                await fetchAllFromSupabase();
+                renderFanarts();
+            })
             .on("postgres_changes", { event: "*", schema: "public", table: "soop_roles" }, async () => {
                 await fetchSoopRolesFromSupabase();
+                if (isMemberLoggedIn()) await fetchApplicationsFromSupabase();
+                if (isAdmin) await fetchInquiriesFromSupabase();
             })
             .subscribe();
     } catch (error) {
@@ -3557,7 +3574,8 @@ document.getElementById("applyForm").addEventListener("submit", async (event) =>
             name,
             category,
             title,
-            content
+            content,
+            author_soop_id: currentMember?.id || soopUser?.id || ""
         });
         if (error) {
             console.error("Supabase 제이봤 저장 오류:", error);
