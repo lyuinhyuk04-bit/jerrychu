@@ -65,41 +65,47 @@ async function fetchStationLiveFallback(targetId) {
     const cleanId = String(targetId || "").trim();
     if (!cleanId) return null;
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4500);
-    try {
-        const res = await fetch(`https://chapi.sooplive.co.kr/api/${encodeURIComponent(cleanId)}/station`, {
-            method: "GET",
-            headers: {
-                Accept: "application/json",
-                "User-Agent": "Mozilla/5.0"
-            },
-            signal: controller.signal
-        });
-        clearTimeout(timer);
-        if (!res.ok) return null;
-        const rawText = await res.text();
-        let data = null;
+    const hosts = ["chapi.sooplive.com", "chapi.sooplive.co.kr"];
+    for (const host of hosts) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
         try {
-            data = JSON.parse(rawText);
-        } catch {
-            data = null;
-        }
-        if (!data?.broad?.broad_no) return null;
+            const res = await fetch(`https://${host}/api/${encodeURIComponent(cleanId)}/station`, {
+                method: "GET",
+                headers: {
+                    Accept: "application/json",
+                    "User-Agent": "Mozilla/5.0"
+                },
+                signal: controller.signal
+            });
+            clearTimeout(timer);
+            if (!res.ok) continue;
+            const rawText = await res.text();
+            let data = null;
+            try {
+                data = JSON.parse(rawText);
+            } catch {
+                data = null;
+            }
+            if (!data?.broad?.broad_no) {
+                if (data?.station) return { isOfflineKnown: true, station: data.station };
+                continue;
+            }
 
-        return {
-            broad_no: data.broad.broad_no,
-            broad_title: data.broad.broad_title || "제리츄 방송 진행 중!",
-            broad_thumb: `https://liveimg.sooplive.co.kr/m/${data.broad.broad_no}`,
-            total_view_cnt: data.broad.current_sum_viewer ?? null,
-            broad_start: data.broad.broad_start || data.station?.broad_start || "",
-            user_id: data.station?.user_id || cleanId,
-            user_nick: data.station?.user_nick || data.station?.station_name || "제리츄"
-        };
-    } catch {
-        clearTimeout(timer);
-        return null;
+            return {
+                broad_no: data.broad.broad_no,
+                broad_title: data.broad.broad_title || "제리츄 방송 진행 중!",
+                broad_thumb: `https://liveimg.sooplive.com/m/${data.broad.broad_no}`,
+                total_view_cnt: data.broad.current_sum_viewer ?? null,
+                broad_start: data.broad.broad_start || data.station?.broad_start || "",
+                user_id: data.station?.user_id || cleanId,
+                user_nick: data.station?.user_nick || data.station?.station_name || "제리츄"
+            };
+        } catch {
+            clearTimeout(timer);
+        }
     }
+    return null;
 }
 
 /**
@@ -146,11 +152,21 @@ module.exports = async function handler(req, res) {
             if (firstAttempt.ok) {
                 matched = findStreamerBroad(firstAttempt.data?.broad, targetId, targetNick);
 
+                // 검색 파라미터(select_key=user_id)가 빈 결과를 반환한 경우 기본 목록 1페이지에서도 한 번 더 확인
+                const firstCount = Array.isArray(firstAttempt.data?.broad) ? firstAttempt.data.broad.length : 0;
+                if (!matched && firstCount === 0) {
+                    const plainAttempt = await fetchBroadListPage(settings.liveListUrl, settings.clientId, 1);
+                    if (plainAttempt.ok) {
+                        matched = findStreamerBroad(plainAttempt.data?.broad, targetId, targetNick);
+                        firstAttempt = plainAttempt;
+                    }
+                }
+
                 // 2) 첫 검색에서 못 찾았고 전체 목록이면 최대 5페이지까지 순회 탐색
                 const totalCnt = Number(firstAttempt.data?.total_cnt || 0);
-                const firstCount = Array.isArray(firstAttempt.data?.broad) ? firstAttempt.data.broad.length : 0;
-                if (!matched && firstCount >= 60 && totalCnt > firstCount) {
-                    const maxPages = Math.min(5, Math.ceil(totalCnt / firstCount));
+                const pageCount = Array.isArray(firstAttempt.data?.broad) ? firstAttempt.data.broad.length : 0;
+                if (!matched && pageCount >= 60 && totalCnt > pageCount) {
+                    const maxPages = Math.min(5, Math.ceil(totalCnt / pageCount));
                     for (let page = 2; page <= maxPages; page += 1) {
                         const nextRes = await fetchBroadListPage(settings.liveListUrl, settings.clientId, page);
                         if (!nextRes.ok) break;
@@ -167,10 +183,10 @@ module.exports = async function handler(req, res) {
             }
         }
 
-        // 3) Open API 목록에서 못 찾았거나 Client ID 미설정 시 방송국 상태 API로 보완 확인
+        // 3) Open API 목록에서 못 찾았거나 Client ID 미설정 시 chapi.sooplive.com 방송국 상태 API로 보완 확인
         if (!matched && targetId) {
             const stationMatched = await fetchStationLiveFallback(targetId);
-            if (stationMatched) {
+            if (stationMatched && !stationMatched.isOfflineKnown) {
                 matched = stationMatched;
                 source = "station_api_fallback";
             }
@@ -185,10 +201,10 @@ module.exports = async function handler(req, res) {
                 ? Number(matched.total_view_cnt)
                 : null;
             const stationUrl = resolvedId
-                ? `https://ch.sooplive.co.kr/${encodeURIComponent(resolvedId)}`
-                : "https://www.sooplive.co.kr/";
+                ? `https://ch.sooplive.com/${encodeURIComponent(resolvedId)}`
+                : "https://www.sooplive.com/";
             const liveUrl = resolvedId && broadNo
-                ? `https://play.sooplive.co.kr/${encodeURIComponent(resolvedId)}/${encodeURIComponent(broadNo)}`
+                ? `https://play.sooplive.com/${encodeURIComponent(resolvedId)}/${encodeURIComponent(broadNo)}`
                 : stationUrl;
 
             return sendJson(res, 200, {
@@ -215,8 +231,8 @@ module.exports = async function handler(req, res) {
         }
 
         const offlineStationUrl = targetId
-            ? `https://ch.sooplive.co.kr/${encodeURIComponent(targetId)}`
-            : "https://www.sooplive.co.kr/";
+            ? `https://ch.sooplive.com/${encodeURIComponent(targetId)}`
+            : "https://www.sooplive.com/";
 
         return sendJson(res, 200, {
             ok: true,

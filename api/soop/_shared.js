@@ -101,7 +101,7 @@ function normalizeThumbnailUrl(rawThumb, broadNo = "") {
     const thumb = typeof rawThumb === "string" ? rawThumb.trim() : "";
     if (thumb.startsWith("//")) return `https:${thumb}`;
     if (thumb.startsWith("http://") || thumb.startsWith("https://")) return thumb;
-    return broadNo ? `https://liveimg.sooplive.co.kr/m/${broadNo}` : "";
+    return broadNo ? `https://liveimg.sooplive.com/m/${broadNo}` : "";
 }
 
 function normalizeUserProfile(raw) {

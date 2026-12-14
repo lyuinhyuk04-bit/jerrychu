@@ -150,13 +150,14 @@ let fanarts = loadData(FANART_KEY, defaultFanarts);
 let likedFanartIds = new Set(loadData(FANART_LIKED_KEY, []));
 const storedLiveConfig = loadData(LIVE_KEY, {});
 let liveConfig = { ...defaultLiveConfig, ...storedLiveConfig };
-if (!String(liveConfig.soopBjId || "").trim()) {
+const rawSavedBjId = String(liveConfig.soopBjId || "").trim().toLowerCase();
+if (!rawSavedBjId || rawSavedBjId === "jerrychu") {
     liveConfig.soopBjId = CONFIG.SOOP_BJ_ID || DEFAULT_SOOP_BJ_ID;
 }
-if (!liveConfig.stationUrl || liveConfig.stationUrl === "https://www.sooplive.co.kr/" || liveConfig.stationUrl === "https://ch.sooplive.co.kr/rariruro") {
+if (!liveConfig.stationUrl || liveConfig.stationUrl === "https://www.sooplive.co.kr/" || liveConfig.stationUrl.includes("/jerrychu") || liveConfig.stationUrl === "https://ch.sooplive.co.kr/rariruro") {
     liveConfig.stationUrl = `https://ch.sooplive.com/${encodeURIComponent(liveConfig.soopBjId)}`;
 }
-if (!storedLiveConfig?.manualModeLocked && !String(storedLiveConfig?.soopBjId || "").trim()) {
+if (!storedLiveConfig?.manualModeLocked) {
     liveConfig.mode = "auto";
 }
 
