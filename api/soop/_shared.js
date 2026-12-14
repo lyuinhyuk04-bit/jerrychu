@@ -3,17 +3,20 @@
  * ⚠️ SOOP_CLIENT_SECRET 및 SOOP_STREAMER_TOKEN은 절대 클라이언트로 반환하지 않습니다.
  */
 
+const DEFAULT_API_BASE_URL = "https://openapi.sooplive.com";
 const DEFAULT_REDIRECT_URI = "https://jerrychu.vercel.app/";
 
 function getSoopServerSettings() {
+    const apiBaseUrl = (process.env.SOOP_OPENAPI_BASE_URL || DEFAULT_API_BASE_URL).trim().replace(/\/+$/, "");
     return {
+        apiBaseUrl,
         clientId: (process.env.SOOP_CLIENT_ID || "").trim(),
         clientSecret: (process.env.SOOP_CLIENT_SECRET || "").trim(),
         redirectUri: (process.env.SOOP_REDIRECT_URI || DEFAULT_REDIRECT_URI).trim(),
-        authUrl: (process.env.SOOP_AUTH_URL || "https://openapi.sooplive.co.kr/auth/authorize").trim(),
-        tokenUrl: (process.env.SOOP_TOKEN_URL || "https://openapi.sooplive.co.kr/auth/token").trim(),
-        userInfoUrl: (process.env.SOOP_USERINFO_URL || "https://openapi.sooplive.co.kr/user/info").trim(),
-        liveCheckUrl: (process.env.SOOP_LIVE_URL || "").trim(),
+        authUrl: (process.env.SOOP_AUTH_URL || `${apiBaseUrl}/auth/code`).trim(),
+        tokenUrl: (process.env.SOOP_TOKEN_URL || `${apiBaseUrl}/auth/token`).trim(),
+        userInfoUrl: (process.env.SOOP_USERINFO_URL || `${apiBaseUrl}/user/info`).trim(),
+        liveCheckUrl: (process.env.SOOP_LIVE_URL || `${apiBaseUrl}/broad/live`).trim(),
         streamerToken: (process.env.SOOP_STREAMER_TOKEN || "").trim(),
         bjId: (process.env.SOOP_BJ_ID || "").trim(),
         scope: (process.env.SOOP_SCOPE || "").trim()

@@ -66,10 +66,16 @@ module.exports = async function handler(req, res) {
 
         const accessToken = tokenData.access_token || tokenData.data?.access_token || "";
         if (!tokenRes.ok || !accessToken) {
+            console.error("[SOOP /api/soop/token] 토큰 발급 실패:", {
+                url: settings.tokenUrl,
+                status: tokenRes.status,
+                responseBody: tokenRawText.slice(0, 1000)
+            });
             return sendJson(res, 502, {
                 ok: false,
-                error: "SOOP 토큰 발급에 실패했습니다.",
-                detail: tokenData.error_description || tokenData.message || `HTTP ${tokenRes.status}`
+                status: tokenRes.status,
+                error: `SOOP 토큰 발급 실패 (HTTP ${tokenRes.status})`,
+                detail: tokenData.error_description || tokenData.message || tokenData.error || tokenRawText.slice(0, 300)
             });
         }
 
@@ -84,21 +90,38 @@ module.exports = async function handler(req, res) {
                 }
             });
 
+            const userRawText = await userRes.text();
+            let userData = {};
+            try {
+                userData = JSON.parse(userRawText);
+            } catch {
+                userData = {};
+            }
+
             if (!userRes.ok) {
+                console.error("[SOOP /api/soop/token] 사용자 정보 조회 실패:", {
+                    url: settings.userInfoUrl,
+                    status: userRes.status,
+                    responseBody: userRawText.slice(0, 1000)
+                });
                 return sendJson(res, 502, {
                     ok: false,
-                    error: "SOOP 사용자 정보 조회에 실패했습니다.",
-                    detail: `HTTP ${userRes.status}`
+                    status: userRes.status,
+                    error: `SOOP 사용자 정보 조회 실패 (HTTP ${userRes.status})`,
+                    detail: userData.error_description || userData.message || userRawText.slice(0, 300)
                 });
             }
 
-            const userData = await userRes.json();
             profile = normalizeUserProfile(userData);
         }
 
         if (!profile.nickname) {
+            console.error("[SOOP /api/soop/token] 사용자 응답에서 닉네임 누락:", {
+                url: settings.userInfoUrl
+            });
             return sendJson(res, 502, {
                 ok: false,
+                status: 502,
                 error: "SOOP 응답에서 닉네임을 찾을 수 없습니다."
             });
         }

@@ -21,7 +21,8 @@ module.exports = async function handler(req, res) {
     const queryBjId = typeof req.query?.bjId === "string" ? req.query.bjId.trim() : "";
     const bjId = queryBjId || settings.bjId;
 
-    // 1) 스트리머 본인 동의 기반 OAuth 토큰(SOOP_STREAMER_TOKEN) + 공식 라이브 엔드포인트 우선 사용
+    // 1) 스트리머 본인 동의 기반 OAuth 토큰(SOOP_STREAMER_TOKEN) + 공식 Open API 우선 사용
+    let openApiFailure = null;
     if (settings.streamerToken && settings.liveCheckUrl) {
         try {
             const headers = {
@@ -33,8 +34,15 @@ module.exports = async function handler(req, res) {
             }
 
             const openRes = await fetch(settings.liveCheckUrl, { method: "GET", headers });
+            const openRawText = await openRes.text();
+            let raw = {};
+            try {
+                raw = JSON.parse(openRawText);
+            } catch {
+                raw = {};
+            }
+
             if (openRes.ok) {
-                const raw = await openRes.json();
                 const broad = raw?.data?.broad || raw?.broad || raw?.data || raw || {};
                 const broadNo = broad.broad_no || broad.broadNo || null;
                 const isLive = Boolean(broad.is_live ?? broad.isLive ?? broadNo);
@@ -55,12 +63,32 @@ module.exports = async function handler(req, res) {
                         : "https://www.sooplive.co.kr/"
                 });
             }
+
+            openApiFailure = {
+                status: openRes.status,
+                detail: raw.message || raw.error_description || openRawText.slice(0, 300)
+            };
+            console.error("[SOOP /api/soop/live] 스트리머 Open API 호출 실패:", {
+                url: settings.liveCheckUrl,
+                status: openRes.status,
+                responseBody: openRawText.slice(0, 1000)
+            });
         } catch (error) {
-            console.warn("SOOP streamer open API fallback:", error.message);
+            openApiFailure = { status: 502, detail: error.message };
+            console.error("[SOOP /api/soop/live] 스트리머 Open API 예외:", error);
         }
     }
 
     if (!bjId) {
+        if (openApiFailure) {
+            return sendJson(res, 502, {
+                ok: false,
+                configured: true,
+                status: openApiFailure.status,
+                error: `SOOP Open API 라이브 조회 실패 (HTTP ${openApiFailure.status})`,
+                detail: openApiFailure.detail
+            });
+        }
         return sendJson(res, 200, {
             ok: false,
             configured: false,
@@ -72,25 +100,32 @@ module.exports = async function handler(req, res) {
     try {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 5000);
-        const stationRes = await fetch(
-            `https://chapi.sooplive.co.kr/api/${encodeURIComponent(bjId)}/station`,
-            {
-                method: "GET",
-                headers: { Accept: "application/json", "User-Agent": "JerrychuFanPage/1.0" },
-                signal: controller.signal
-            }
-        );
+        const stationUrl = `https://chapi.sooplive.co.kr/api/${encodeURIComponent(bjId)}/station`;
+        const stationRes = await fetch(stationUrl, {
+            method: "GET",
+            headers: { Accept: "application/json", "User-Agent": "JerrychuFanPage/1.0" },
+            signal: controller.signal
+        });
         clearTimeout(timer);
 
+        const stationRawText = await stationRes.text();
         if (!stationRes.ok) {
+            console.error("[SOOP /api/soop/live] 방송국 API 호출 실패:", {
+                url: stationUrl,
+                bjId,
+                status: stationRes.status,
+                responseBody: stationRawText.slice(0, 1000)
+            });
             return sendJson(res, 502, {
                 ok: false,
                 configured: true,
-                error: `SOOP 방송국 API 응답 오류 (HTTP ${stationRes.status})`
+                status: stationRes.status,
+                error: `SOOP 방송국 API 응답 오류 (HTTP ${stationRes.status})`,
+                detail: stationRawText.slice(0, 300)
             });
         }
 
-        const data = await stationRes.json();
+        const data = JSON.parse(stationRawText);
         const broad = data?.broad || null;
         const station = data?.station || {};
         const broadNo = broad?.broad_no || null;

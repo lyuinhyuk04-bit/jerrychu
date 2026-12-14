@@ -3778,7 +3778,11 @@ function getSoopClientId() {
 }
 
 function getSoopAuthUrl() {
-    return (soopServerConfig.authUrl || CONFIG.SOOP_AUTH_URL || "").trim();
+    return (
+        soopServerConfig.authUrl ||
+        CONFIG.SOOP_AUTH_URL ||
+        (soopServerConfig.configured ? "https://openapi.sooplive.com/auth/code" : "")
+    ).trim();
 }
 
 function getSoopTokenProxyUrl() {
@@ -4031,7 +4035,7 @@ async function handleSoopOAuthCallback() {
         showToast(`💙 ${soopUser.nickname}님, SOOP 로그인 완료!`);
     } catch (error) {
         console.error("SOOP OAuth 콜백 오류:", error);
-        showToast("SOOP 로그인 처리 중 오류가 발생했습니다.");
+        showToast(error?.message ? `SOOP 로그인 실패: ${error.message}` : "SOOP 로그인 처리 중 오류가 발생했습니다.");
     }
 }
 
