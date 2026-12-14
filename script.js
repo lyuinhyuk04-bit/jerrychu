@@ -2001,11 +2001,48 @@ function applyLiveCardUI(statusKey, headline, message, subInfoText = "", liveMet
 }
 
 async function checkSoopLiveStatus(bjId) {
-    if (!bjId) return null;
+    const resolvedBjId = (bjId || soopServerConfig?.bjId || "").trim();
+    const liveProxyUrl = getSoopLiveProxyUrl();
+
+    if (liveProxyUrl) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4500);
+        try {
+            const query = resolvedBjId ? `?bjId=${encodeURIComponent(resolvedBjId)}` : "";
+            const res = await fetch(`${liveProxyUrl}${query}`, {
+                cache: "no-store",
+                signal: controller.signal
+            });
+            clearTimeout(timer);
+            const contentType = res.headers.get("content-type") || "";
+            if (res.ok && contentType.includes("application/json")) {
+                const payload = await res.json();
+                if (payload?.ok) {
+                    return {
+                        isLive: Boolean(payload.isLive),
+                        broadNo: payload.broadNo || null,
+                        title: payload.title || "제리츄 방송 진행 중!",
+                        thumbnailUrl: payload.thumbnailUrl || (payload.broadNo ? `https://liveimg.sooplive.co.kr/m/${payload.broadNo}` : ""),
+                        viewers: payload.viewers || null,
+                        stationName: payload.stationName || "",
+                        stationUrl: payload.stationUrl || "",
+                        bjId: payload.bjId || resolvedBjId
+                    };
+                }
+                if (payload && payload.configured === false) {
+                    return null;
+                }
+            }
+        } catch {
+            clearTimeout(timer);
+        }
+    }
+
+    if (!resolvedBjId) return null;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 4000);
     try {
-        const res = await fetch(`https://chapi.sooplive.co.kr/api/${encodeURIComponent(bjId)}/station`, {
+        const res = await fetch(`https://chapi.sooplive.co.kr/api/${encodeURIComponent(resolvedBjId)}/station`, {
             signal: controller.signal
         });
         clearTimeout(timer);
@@ -2017,10 +2054,11 @@ async function checkSoopLiveStatus(bjId) {
                 broadNo: data.broad.broad_no,
                 title: data.broad.broad_title || "제리츄 방송 진행 중!",
                 thumbnailUrl: `https://liveimg.sooplive.co.kr/m/${data.broad.broad_no}`,
-                viewers: data.broad.current_sum_viewer || null
+                viewers: data.broad.current_sum_viewer || null,
+                bjId: resolvedBjId
             };
         }
-        return { isLive: false };
+        return { isLive: false, bjId: resolvedBjId };
     } catch {
         clearTimeout(timer);
         return null;
@@ -2028,14 +2066,19 @@ async function checkSoopLiveStatus(bjId) {
 }
 
 async function refreshLiveStatus() {
-    if (liveConfig.mode === "auto" && liveConfig.soopBjId) {
-        const soopResult = await checkSoopLiveStatus(liveConfig.soopBjId);
+    const activeBjId = (liveConfig.soopBjId || soopServerConfig?.bjId || "").trim();
+    if (liveConfig.mode === "auto" && (activeBjId || soopServerConfig?.configured)) {
+        const soopResult = await checkSoopLiveStatus(activeBjId);
+        const displayBjId = soopResult?.bjId || activeBjId || "SOOP";
+        if (soopResult?.stationUrl && (!liveConfig.stationUrl || liveConfig.stationUrl === "https://www.sooplive.co.kr/")) {
+            liveConfig.stationUrl = soopResult.stationUrl;
+        }
         if (soopResult?.isLive) {
             applyLiveCardUI(
                 "live",
                 "지금 방송 중이에요! ♡",
                 soopResult.title,
-                `SOOP 라이브 감지 (${liveConfig.soopBjId})`,
+                `SOOP 라이브 감지 (${displayBjId})`,
                 {
                     title: soopResult.title,
                     thumbnailUrl: soopResult.thumbnailUrl,
@@ -2049,7 +2092,7 @@ async function refreshLiveStatus() {
             if (todaySched && (todaySched.type === "rest" || todaySched.type === "none")) {
                 applyLiveCardUI("none", STATUS_PRESETS.none.headline, STATUS_PRESETS.none.message, "오늘 휴방/일정 없음");
             } else {
-                applyLiveCardUI("offline", STATUS_PRESETS.offline.headline, STATUS_PRESETS.offline.message, `SOOP (${liveConfig.soopBjId})`);
+                applyLiveCardUI("offline", STATUS_PRESETS.offline.headline, STATUS_PRESETS.offline.message, `SOOP (${displayBjId})`);
             }
             return;
         }
@@ -3718,17 +3761,95 @@ const SOOP_USER_KEY = "jerrychu_soop_user";
 const SOOP_STATE_KEY = "jerrychu_soop_oauth_state";
 let soopUser = loadData(SOOP_USER_KEY, null);
 
+let soopServerConfig = {
+    loaded: false,
+    configured: false,
+    clientId: "",
+    redirectUri: "",
+    authUrl: "",
+    tokenProxyUrl: "/api/soop/token",
+    liveProxyUrl: "/api/soop/live",
+    scope: "",
+    bjId: ""
+};
+
+function getSoopClientId() {
+    return (soopServerConfig.clientId || CONFIG.SOOP_CLIENT_ID || "").trim();
+}
+
+function getSoopAuthUrl() {
+    return (soopServerConfig.authUrl || CONFIG.SOOP_AUTH_URL || "").trim();
+}
+
+function getSoopTokenProxyUrl() {
+    if (soopServerConfig.configured && soopServerConfig.tokenProxyUrl) {
+        return soopServerConfig.tokenProxyUrl;
+    }
+    return (CONFIG.SOOP_TOKEN_PROXY_URL || "").trim();
+}
+
+function getSoopLiveProxyUrl() {
+    if (soopServerConfig.loaded && soopServerConfig.liveProxyUrl) {
+        return soopServerConfig.liveProxyUrl;
+    }
+    return (CONFIG.SOOP_LIVE_PROXY_URL || "/api/soop/live").trim();
+}
+
+function getSoopScope() {
+    return (soopServerConfig.scope || CONFIG.SOOP_SCOPE || "").trim();
+}
+
 function isSoopOAuthConfigured() {
     return Boolean(
-        CONFIG.SOOP_CLIENT_ID &&
-        CONFIG.SOOP_AUTH_URL &&
-        CONFIG.SOOP_TOKEN_PROXY_URL
+        getSoopClientId() &&
+        getSoopAuthUrl() &&
+        getSoopTokenProxyUrl()
     );
 }
 
 function getSoopRedirectUri() {
+    if (soopServerConfig.redirectUri) return soopServerConfig.redirectUri;
     if (CONFIG.SOOP_REDIRECT_URI) return CONFIG.SOOP_REDIRECT_URI;
     return `${window.location.origin}${window.location.pathname}`;
+}
+
+async function loadSoopServerConfig() {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    try {
+        const res = await fetch("/api/soop/config", {
+            cache: "no-store",
+            signal: controller.signal
+        });
+        clearTimeout(timer);
+        const contentType = res.headers.get("content-type") || "";
+        if (!res.ok || !contentType.includes("application/json")) return;
+
+        const data = await res.json();
+        if (!data || !data.ok) return;
+
+        soopServerConfig = {
+            loaded: true,
+            configured: Boolean(data.configured && data.clientId),
+            clientId: data.clientId || "",
+            redirectUri: data.redirectUri || "",
+            authUrl: data.authUrl || "",
+            tokenProxyUrl: data.tokenProxyUrl || "/api/soop/token",
+            liveProxyUrl: data.liveProxyUrl || "/api/soop/live",
+            scope: data.scope || "",
+            bjId: data.bjId || ""
+        };
+
+        if (soopServerConfig.bjId && !liveConfig.soopBjId) {
+            liveConfig.soopBjId = soopServerConfig.bjId;
+            if (!liveConfig.stationUrl || liveConfig.stationUrl === "https://www.sooplive.co.kr/") {
+                liveConfig.stationUrl = `https://ch.sooplive.co.kr/${encodeURIComponent(soopServerConfig.bjId)}`;
+            }
+        }
+        applySoopUserUI();
+    } catch {
+        clearTimeout(timer);
+    }
 }
 
 function getLoggedInAuthorNickname() {
@@ -3795,7 +3916,7 @@ function renderSoopAuthView({ statusBox, guestPanel, userPanel, startBtn, userSu
         desc.textContent = "아래 버튼을 누르면 SOOP 공식 로그인 페이지로 안전하게 이동합니다.";
     } else {
         title.textContent = "⏳ SOOP Open API 설정 대기 중";
-        desc.textContent = "SOOP 개발자센터에서 앱 승인 후 supabase-config.js에 SOOP_CLIENT_ID, SOOP_AUTH_URL, SOOP_TOKEN_PROXY_URL을 입력하면 SOOP 로그인이 활성화됩니다.";
+        desc.textContent = "Vercel 환경변수(SOOP_CLIENT_ID, SOOP_CLIENT_SECRET) 또는 supabase-config.js 설정이 연결되면 SOOP 로그인이 활성화됩니다.";
     }
 
     statusBox.append(title, desc);
@@ -3831,50 +3952,61 @@ function closeSoopLoginModal() {
 
 function startSoopOAuthLogin() {
     if (!isSoopOAuthConfigured()) {
-        showToast("먼저 supabase-config.js에 SOOP Open API 설정을 입력해 주세요.");
+        showToast("Vercel 환경변수(SOOP_CLIENT_ID) 또는 supabase-config.js 설정을 확인해 주세요.");
         return;
     }
 
-    const state = (crypto?.randomUUID ? crypto.randomUUID() : String(Date.now()));
+    const state = (crypto?.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).slice(2)}`);
     sessionStorage.setItem(SOOP_STATE_KEY, state);
 
     const params = new URLSearchParams({
         response_type: "code",
-        client_id: CONFIG.SOOP_CLIENT_ID,
+        client_id: getSoopClientId(),
         redirect_uri: getSoopRedirectUri(),
         state
     });
-    if (CONFIG.SOOP_SCOPE) {
-        params.set("scope", CONFIG.SOOP_SCOPE);
+    const scope = getSoopScope();
+    if (scope) {
+        params.set("scope", scope);
     }
 
-    const separator = CONFIG.SOOP_AUTH_URL.includes("?") ? "&" : "?";
-    window.location.href = `${CONFIG.SOOP_AUTH_URL}${separator}${params.toString()}`;
+    const authUrl = getSoopAuthUrl();
+    const separator = authUrl.includes("?") ? "&" : "?";
+    window.location.href = `${authUrl}${separator}${params.toString()}`;
 }
 
 async function handleSoopOAuthCallback() {
     const params = new URLSearchParams(window.location.search);
     const code = params.get("code");
     const state = params.get("state");
-    if (!code) return;
+    const oauthError = params.get("error");
+
+    if (!code && !oauthError) return;
 
     const cleanUrl = `${window.location.origin}${window.location.pathname}${window.location.hash || ""}`;
     window.history.replaceState({}, document.title, cleanUrl);
 
+    if (oauthError) {
+        sessionStorage.removeItem(SOOP_STATE_KEY);
+        showToast("SOOP 로그인 인증이 취소되었거나 거부되었습니다.");
+        return;
+    }
+
     const savedState = sessionStorage.getItem(SOOP_STATE_KEY);
     sessionStorage.removeItem(SOOP_STATE_KEY);
-    if (savedState && state && savedState !== state) {
+    if (!savedState || !state || savedState !== state) {
         showToast("SOOP 로그인 보안 검증(state)에 실패했습니다. 다시 시도해 주세요.");
         return;
     }
 
-    if (!CONFIG.SOOP_TOKEN_PROXY_URL) {
-        showToast("SOOP 토큰 교환 서버(SOOP_TOKEN_PROXY_URL)가 설정되지 않았습니다.");
+    const tokenProxyUrl = getSoopTokenProxyUrl();
+    if (!tokenProxyUrl) {
+        showToast("SOOP 토큰 교환 서버(/api/soop/token)가 설정되지 않았습니다.");
         return;
     }
 
     try {
-        const res = await fetch(CONFIG.SOOP_TOKEN_PROXY_URL, {
+        const res = await fetch(tokenProxyUrl, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -3882,8 +4014,10 @@ async function handleSoopOAuthCallback() {
                 redirect_uri: getSoopRedirectUri()
             })
         });
-        if (!res.ok) throw new Error("SOOP 토큰 교환 실패");
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            throw new Error(data.error || "SOOP 토큰 교환 실패");
+        }
         if (!data?.nickname) throw new Error("사용자 정보 없음");
 
         soopUser = {
@@ -4170,5 +4304,9 @@ showPage(popupParam === "1" || popupParam === "login" ? "login" : getInitialPage
 if (popupParam === "admin") {
     openAdminModal();
 }
-handleSoopOAuthCallback();
-initDataLayer();
+
+(async function bootstrapApp() {
+    await loadSoopServerConfig();
+    await handleSoopOAuthCallback();
+    await initDataLayer();
+})();
