@@ -439,6 +439,69 @@ function syncAuthStateFromSoopUser() {
     isAdmin = resolvedRole === "admin" || resolvedRole === "owner";
 }
 
+async function fetchSoopRolesFromSupabase() {
+    if (!supabaseClient) return;
+    try {
+        const { data, error } = await supabaseClient
+            .from("soop_roles")
+            .select("*")
+            .order("updated_at", { ascending: false });
+        if (!error && Array.isArray(data)) {
+            const mapped = data.map((row) => ({
+                key: row.role_key,
+                id: row.soop_id || "",
+                nickname: row.nickname || "",
+                subNick: row.sub_nick || "",
+                isSubscribedRariruro: Boolean(row.is_subscribed_rariruro),
+                profileImage: row.profile_image || "",
+                role: ["pending", "member", "admin"].includes(row.role) ? row.role : "pending",
+                requestMessage: row.request_message || "",
+                requestedAt: row.requested_at || "",
+                updatedAt: row.updated_at || ""
+            }));
+            saveLocal(SOOP_ROLES_KEY, mapped);
+            applySoopUserUI();
+        }
+    } catch (error) {
+        console.warn("SOOP 회원 목록 동기화 생략:", error);
+    }
+}
+
+async function syncSoopRoleToSupabase(record) {
+    if (!isSupabaseConnected || !supabaseClient || !record) return;
+    const roleKey = String(record.key || record.id || record.nickname || "").trim().toLowerCase();
+    if (!roleKey) return;
+    try {
+        await supabaseClient.from("soop_roles").upsert({
+            role_key: roleKey,
+            soop_id: record.id || "",
+            nickname: record.nickname || "",
+            sub_nick: record.subNick || "",
+            is_subscribed_rariruro: Boolean(record.isSubscribedRariruro),
+            profile_image: record.profileImage || "",
+            role: ["pending", "member", "admin"].includes(record.role) ? record.role : "pending",
+            request_message: record.requestMessage || "",
+            requested_at: record.requestedAt || null,
+            updated_at: new Date().toISOString()
+        }, { onConflict: "role_key" });
+    } catch (error) {
+        console.warn("SOOP 회원 상태 저장 오류:", error);
+    }
+}
+
+async function deleteSoopRoleFromSupabase(removedRecords = []) {
+    if (!isSupabaseConnected || !supabaseClient || !Array.isArray(removedRecords) || removedRecords.length === 0) return;
+    const keys = removedRecords
+        .map((r) => String(r.key || r.id || r.nickname || "").trim().toLowerCase())
+        .filter(Boolean);
+    if (keys.length === 0) return;
+    try {
+        await supabaseClient.from("soop_roles").delete().in("role_key", keys);
+    } catch (error) {
+        console.warn("SOOP 회원 삭제 동기화 오류:", error);
+    }
+}
+
 async function fetchAllFromSupabase() {
     if (!supabaseClient) return;
 
@@ -494,6 +557,7 @@ async function fetchAllFromSupabase() {
             await fetchApplicationsFromSupabase();
             await fetchInquiriesFromSupabase();
         }
+        await fetchSoopRolesFromSupabase();
     } catch (error) {
         console.error("Supabase 데이터 조회 오류:", error);
     }
@@ -556,6 +620,9 @@ function subscribeSupabaseRealtime() {
             .on("postgres_changes", { event: "*", schema: "public", table: "broadcast_status" }, async () => {
                 await fetchAllFromSupabase();
                 await refreshLiveStatus();
+            })
+            .on("postgres_changes", { event: "*", schema: "public", table: "soop_roles" }, async () => {
+                await fetchSoopRolesFromSupabase();
             })
             .subscribe();
     } catch (error) {
@@ -1076,6 +1143,10 @@ function renderApprovalModal() {
         if (submitBtn) {
             submitBtn.textContent = myRecord?.requestedAt ? "↻ 신청 내용 수정하기" : "📩 승인 신청하기";
         }
+        const cancelBtn = document.getElementById("cancelApprovalRequestBtn");
+        if (cancelBtn) {
+            cancelBtn.hidden = !Boolean(myRecord?.requestedAt);
+        }
     }
 
     if (ownerPanel) {
@@ -1103,6 +1174,14 @@ function renderApprovalModal() {
 }
 
 function openApprovalModal() {
+    syncAuthStateFromSoopUser();
+    const messageInput = document.getElementById("approvalMessageInput");
+    const subNickInput = document.getElementById("approvalSubNickInput");
+    if (currentMember) {
+        const myRecord = findStoredRoleRecord(getStoredSoopRoles(), currentMember.id, currentMember.nickname);
+        if (messageInput) messageInput.value = myRecord?.requestMessage || "";
+        if (subNickInput) subNickInput.value = currentMember.subNick || myRecord?.subNick || "";
+    }
     renderApprovalModal();
     const modal = document.getElementById("approvalModal");
     if (modal) modal.hidden = false;
@@ -1114,6 +1193,7 @@ function closeApprovalModal() {
 }
 
 function submitApprovalRequest(rawMessage, rawSubNick = "") {
+    syncAuthStateFromSoopUser();
     if (!currentMember) {
         startSoopOAuthLogin();
         return;
@@ -1164,9 +1244,32 @@ function submitApprovalRequest(rawMessage, rawSubNick = "") {
     }
 
     saveLocal(SOOP_ROLES_KEY, rolesList);
+    syncSoopRoleToSupabase(matched);
     applySoopUserUI();
     notifyAuthSync({ type: "soop_auth_changed" });
     showToast("승인 신청이 접수되었습니다! 운영자 확인 후 승인됩니다 ♡");
+}
+
+function cancelApprovalRequest() {
+    syncAuthStateFromSoopUser();
+    if (!currentMember) {
+        startSoopOAuthLogin();
+        return;
+    }
+    const rolesList = getStoredSoopRoles();
+    const matched = findStoredRoleRecord(rolesList, currentMember.id, currentMember.nickname);
+    if (matched) {
+        delete matched.requestedAt;
+        delete matched.requestMessage;
+        matched.updatedAt = new Date().toISOString();
+        saveLocal(SOOP_ROLES_KEY, rolesList);
+        syncSoopRoleToSupabase(matched);
+    }
+    const messageInput = document.getElementById("approvalMessageInput");
+    if (messageInput) messageInput.value = "";
+    applySoopUserUI();
+    notifyAuthSync({ type: "soop_auth_changed" });
+    showToast("승인 신청이 취소되었습니다. 다시 작성해 신청할 수 있어요.");
 }
 
 function saveProfileSubscriptionNick() {
@@ -1208,6 +1311,7 @@ function saveProfileSubscriptionNick() {
 }
 
 function openAdminModal() {
+    syncAuthStateFromSoopUser();
     renderAuthModalView();
     document.getElementById("adminModal").hidden = false;
 }
@@ -1252,12 +1356,17 @@ async function setMemberRoleByNickname(targetIdentifier, nextRole) {
         rolesList.unshift(matched);
     } else {
         matched.role = normalizedRole;
+        if (normalizedRole === "pending") {
+            delete matched.requestedAt;
+            delete matched.requestMessage;
+        }
         matched.updatedAt = new Date().toISOString();
     }
     saveLocal(SOOP_ROLES_KEY, rolesList);
+    syncSoopRoleToSupabase(matched);
 
     showToast(`'${matched.nickname || cleanTarget}'님을 ${roleLabelMap[normalizedRole]}(으)로 설정했습니다.`);
-    updateAuthUI();
+    applySoopUserUI();
     notifyAuthSync({ type: "soop_auth_changed" });
 }
 
@@ -1276,19 +1385,23 @@ async function deleteMemberProfileByNickname(targetIdentifier) {
 
     const rolesList = getStoredSoopRoles();
     const norm = cleanTarget.toLowerCase();
-    const nextList = rolesList.filter((r) => (
-        String(r.key || "").toLowerCase() !== norm &&
-        String(r.id || "").toLowerCase() !== norm &&
-        String(r.nickname || "").toLowerCase() !== norm
-    ));
+    const isTargetRecord = (r) => (
+        String(r.key || "").toLowerCase() === norm ||
+        String(r.id || "").toLowerCase() === norm ||
+        String(r.nickname || "").toLowerCase() === norm ||
+        String(r.subNick || "").toLowerCase() === norm
+    );
+    const removed = rolesList.filter(isTargetRecord);
+    const nextList = rolesList.filter((r) => !isTargetRecord(r));
 
     if (nextList.length === rolesList.length) {
         showToast(`'${cleanTarget}' 회원을 찾을 수 없습니다.`);
         return;
     }
     saveLocal(SOOP_ROLES_KEY, nextList);
-    showToast(`'${cleanTarget}' 회원을 삭제했습니다.`);
-    updateAuthUI();
+    await deleteSoopRoleFromSupabase(removed);
+    showToast(`'${cleanTarget}' 회원을 삭제했습니다. 해당 회원은 다시 승인 신청할 수 있습니다.`);
+    applySoopUserUI();
     notifyAuthSync({ type: "soop_auth_changed" });
 }
 
@@ -1336,6 +1449,7 @@ document.getElementById("approvalRequestForm")?.addEventListener("submit", (even
     const subInput = document.getElementById("approvalSubNickInput");
     submitApprovalRequest(input?.value || "", subInput?.value || "");
 });
+document.getElementById("cancelApprovalRequestBtn")?.addEventListener("click", cancelApprovalRequest);
 document.getElementById("saveProfileSubNickBtn")?.addEventListener("click", saveProfileSubscriptionNick);
 document.getElementById("switchToOwnerBtn")?.addEventListener("click", () => setOwnerViewMode("owner"));
 document.getElementById("switchToMemberBtn")?.addEventListener("click", () => setOwnerViewMode("member"));
