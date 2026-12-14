@@ -6,9 +6,35 @@
 const DEFAULT_API_BASE_URL = "https://openapi.sooplive.com";
 const DEFAULT_REDIRECT_URI = "https://jerrychu.vercel.app/";
 const OWNER_SOOP_IDS = new Set(["rariruro", "ninhyuk2007"]);
+const OWNER_SOOP_NICKS = new Set(["제리츄", "kain2", "[츄앙]kain2"]);
 
 function isOwnerSoopId(userId) {
     return OWNER_SOOP_IDS.has(String(userId || "").trim().toLowerCase());
+}
+
+function isOwnerSoopAccount(user = {}) {
+    const id = String(user.id || user.user_id || "").trim().toLowerCase();
+    if (id) {
+        return OWNER_SOOP_IDS.has(id);
+    }
+    const nick = String(user.nickname || user.user_nick || "").trim().toLowerCase();
+    const subNick = String(user.subNick || user.sub_nick || "").trim().toLowerCase();
+    return Boolean((nick && OWNER_SOOP_NICKS.has(nick)) || (subNick && OWNER_SOOP_NICKS.has(subNick)));
+}
+
+function decodeJwtPayload(token) {
+    const raw = typeof token === "string" ? token.trim() : "";
+    const parts = raw.split(".");
+    if (parts.length !== 3) return null;
+    try {
+        const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+        const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+        const json = Buffer.from(padded, "base64").toString("utf8");
+        const parsed = JSON.parse(json);
+        return parsed && typeof parsed === "object" ? parsed : null;
+    } catch {
+        return null;
+    }
 }
 
 function getSoopServerSettings() {
@@ -81,8 +107,12 @@ function normalizeUserProfile(raw) {
     const candidates = [
         raw,
         raw?.data,
+        raw?.result,
+        raw?.info,
         raw?.station,
+        raw?.station_info,
         raw?.data?.station,
+        raw?.data?.info,
         raw?.user,
         raw?.data?.user
     ].filter((obj) => obj && typeof obj === "object");
@@ -99,8 +129,8 @@ function normalizeUserProfile(raw) {
         return "";
     };
 
-    const id = pickField(["user_id", "id", "bj_id", "uid", "sub"]);
-    const nickname = pickField(["user_nick", "nickname", "station_name", "name", "preferred_username"]);
+    const id = pickField(["user_id", "id", "bj_id", "station_id", "member_id", "userId", "uid", "sub"]);
+    const nickname = pickField(["user_nick", "user_nickname", "nickname", "station_name", "name", "preferred_username"]);
     const subNick = pickField(["sub_nick", "subscribe_nick", "subscription_nick", "subNick"]);
     const rawImg = pickField(["profile_img", "profile_image", "profileImage", "station_logo", "picture", "avatar"]);
 
@@ -117,7 +147,10 @@ module.exports = {
     DEFAULT_API_BASE_URL,
     DEFAULT_REDIRECT_URI,
     OWNER_SOOP_IDS,
+    OWNER_SOOP_NICKS,
     isOwnerSoopId,
+    isOwnerSoopAccount,
+    decodeJwtPayload,
     getSoopServerSettings,
     sendJson,
     handlePreflight,

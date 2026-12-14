@@ -11,6 +11,7 @@ const FANART_LIKED_KEY = "jerrychu_fanart_liked";
 const LIVE_KEY = "jerrychu_live_status";
 const SOOP_ROLES_KEY = "jerrychu_soop_roles";
 const OWNER_SOOP_IDS = new Set(["rariruro", "ninhyuk2007"]);
+const OWNER_SOOP_NICKS = new Set(["제리츄", "kain2", "[츄앙]kain2"]);
 const popupParam = new URLSearchParams(window.location.search).get("popup");
 const isPopupWindow = popupParam === "1" || popupParam === "login" || popupParam === "admin";
 
@@ -34,6 +35,16 @@ let currentMember = null; // { id, nickname, profileImage, role: "pending" | "me
 
 function isOwnerSoopId(id) {
     return OWNER_SOOP_IDS.has(String(id || "").trim().toLowerCase());
+}
+
+function isOwnerSoopAccount(user = {}) {
+    const id = String(user?.id || "").trim().toLowerCase();
+    if (id) {
+        return OWNER_SOOP_IDS.has(id);
+    }
+    const nick = String(user?.nickname || "").trim().toLowerCase();
+    const subNick = String(user?.subNick || user?.sub_nick || "").trim().toLowerCase();
+    return Boolean((nick && OWNER_SOOP_NICKS.has(nick)) || (subNick && OWNER_SOOP_NICKS.has(subNick)));
 }
 
 /* 기존 11월 일정 데이터 보존 + 첫 실행 시 현재 월(12월) 기본 표시용 시드 */
@@ -287,6 +298,18 @@ async function initDataLayer() {
     await refreshLiveStatus();
 }
 
+function getMemberDisplayNickname(member) {
+    if (!member) return "";
+    const subNick = String(member.subNick || member.sub_nick || "").trim();
+    const isSub = Boolean(member.isSubscribedRariruro || member.is_subscribed_rariruro);
+    if (isSub && subNick) {
+        return subNick;
+    }
+    const nick = String(member.nickname || "").trim();
+    if (nick && nick !== "SOOP 회원") return nick;
+    return nick || String(member.id || "").trim();
+}
+
 function getStoredSoopRoles() {
     const list = loadData(SOOP_ROLES_KEY, []);
     return Array.isArray(list) ? list : [];
@@ -298,9 +321,10 @@ function findStoredRoleRecord(rolesList, id, nickname) {
     return rolesList.find((r) => {
         const rId = String(r.id || "").trim().toLowerCase();
         const rNick = String(r.nickname || "").trim().toLowerCase();
+        const rSubNick = String(r.subNick || "").trim().toLowerCase();
         const rKey = String(r.key || "").trim().toLowerCase();
         if (normId && (rId === normId || rKey === normId)) return true;
-        if (normNick && (rNick === normNick || rKey === normNick)) return true;
+        if (normNick && (rNick === normNick || rSubNick === normNick || rKey === normNick)) return true;
         return false;
     }) || null;
 }
@@ -316,40 +340,63 @@ function syncAuthStateFromSoopUser() {
     const userId = String(soopUser.id || "").trim();
     const userNick = String(soopUser.nickname || userId || "SOOP 회원").trim();
     const userImg = String(soopUser.profileImage || "").trim();
+    const rolesList = getStoredSoopRoles();
+    let matched = findStoredRoleRecord(rolesList, userId, userNick);
 
-    let resolvedRole = "pending";
-    if (isOwnerSoopId(userId)) {
-        resolvedRole = "owner";
-    } else {
-        const rolesList = getStoredSoopRoles();
-        const matched = findStoredRoleRecord(rolesList, userId, userNick);
-        if (matched) {
-            if (["member", "admin"].includes(matched.role)) {
-                resolvedRole = matched.role;
-            }
-            if ((userId && !matched.id) || (userNick && matched.nickname !== userNick) || (userImg && matched.profileImage !== userImg)) {
-                matched.id = userId || matched.id || "";
-                matched.nickname = userNick;
-                matched.profileImage = userImg || matched.profileImage || "";
-                saveLocal(SOOP_ROLES_KEY, rolesList);
-            }
-        } else {
-            const key = (userId || userNick).toLowerCase();
-            rolesList.unshift({
-                key,
-                id: userId,
-                nickname: userNick,
-                profileImage: userImg,
-                role: "pending",
-                updatedAt: new Date().toISOString()
-            });
-            saveLocal(SOOP_ROLES_KEY, rolesList);
-        }
+    let resolvedSubNick = String(soopUser.subNick || soopUser.sub_nick || matched?.subNick || "").trim();
+    let resolvedSubActive = typeof soopUser.isSubscribedRariruro === "boolean"
+        ? soopUser.isSubscribedRariruro
+        : Boolean(matched?.isSubscribedRariruro);
+    if (resolvedSubActive && !resolvedSubNick) {
+        resolvedSubActive = false;
     }
 
+    let resolvedRole = "pending";
+    if (isOwnerSoopAccount({ id: userId, nickname: userNick, subNick: resolvedSubNick })) {
+        resolvedRole = "owner";
+    } else if (matched) {
+        if (["member", "admin"].includes(matched.role)) {
+            resolvedRole = matched.role;
+        }
+        const nextSubNick = resolvedSubNick || matched.subNick || "";
+        const nextSubActive = resolvedSubActive && Boolean(nextSubNick);
+        if (
+            (userId && !matched.id) ||
+            (userNick && matched.nickname !== userNick) ||
+            (userImg && matched.profileImage !== userImg) ||
+            matched.subNick !== nextSubNick ||
+            Boolean(matched.isSubscribedRariruro) !== nextSubActive
+        ) {
+            matched.id = userId || matched.id || "";
+            matched.nickname = userNick;
+            matched.profileImage = userImg || matched.profileImage || "";
+            matched.subNick = nextSubNick;
+            matched.isSubscribedRariruro = nextSubActive;
+            saveLocal(SOOP_ROLES_KEY, rolesList);
+        }
+    } else {
+        const key = (userId || userNick).toLowerCase();
+        matched = {
+            key,
+            id: userId,
+            nickname: userNick,
+            subNick: resolvedSubNick,
+            isSubscribedRariruro: resolvedSubActive && Boolean(resolvedSubNick),
+            profileImage: userImg,
+            role: "pending",
+            updatedAt: new Date().toISOString()
+        };
+        rolesList.unshift(matched);
+        saveLocal(SOOP_ROLES_KEY, rolesList);
+    }
+
+    const displayName = (resolvedSubActive && resolvedSubNick) ? resolvedSubNick : userNick;
     currentMember = {
         id: userId,
         nickname: userNick,
+        subNick: resolvedSubNick,
+        isSubscribedRariruro: resolvedSubActive && Boolean(resolvedSubNick),
+        displayName,
         profileImage: userImg,
         role: resolvedRole
     };
@@ -499,7 +546,7 @@ function updateGateCardCopy({ iconId, titleId, descId, btnId, defaultIcon, defau
         if (iconEl) iconEl.textContent = "⏳";
         if (titleEl) titleEl.textContent = "운영자의 회원 승인 대기 중이에요";
         if (descEl) {
-            descEl.textContent = `${nick}님은 현재 '승인 대기' 상태입니다. 일정표·공지사항은 바로 볼 수 있으며, 운영자(rariruro / ninhyuk2007)가 일반회원으로 지정하면 이용할 수 있어요!`;
+            descEl.textContent = `${nick}님은 현재 '승인 대기' 상태입니다. 일정표·공지사항은 바로 볼 수 있으며, 운영자가 일반회원으로 승인하면 이용할 수 있어요!`;
         }
         if (btnEl) btnEl.textContent = "✅ 승인 신청하기";
     } else {
@@ -547,7 +594,7 @@ function syncApplyPageVisibility() {
 function updateMemberAccessUI() {
     const approved = isMemberLoggedIn();
     const isPendingUser = !approved && currentMember?.role === "pending";
-    const nick = currentMember?.nickname || "회원";
+    const nick = getMemberDisplayNickname(currentMember) || "회원";
 
     updateGateCardCopy({
         iconId: "applyGateIcon",
@@ -620,7 +667,7 @@ function updateAuthUI() {
 
     const hasUser = Boolean(currentMember);
     const rolesList = getStoredSoopRoles();
-    const nonOwnerRows = rolesList.filter((r) => !isOwnerSoopId(r.id) && !isOwnerSoopId(r.key));
+    const nonOwnerRows = rolesList.filter((r) => !isOwnerSoopAccount(r) && !isOwnerSoopId(r.key));
     const pendingCount = nonOwnerRows.filter((r) => !["member", "admin"].includes(r.role)).length;
     const myRecord = hasUser ? findStoredRoleRecord(rolesList, currentMember.id, currentMember.nickname) : null;
 
@@ -649,14 +696,15 @@ function updateAuthUI() {
             profileAvatar.src = currentMember?.profileImage || "assets/jerrychu-character.png";
         }
         if (profileLabel) {
+            const shownNick = getMemberDisplayNickname(currentMember);
             if (isOwner) {
-                profileLabel.textContent = `${currentMember.nickname} (운영자)`;
+                profileLabel.textContent = `${shownNick} (운영자)`;
             } else if (isAdmin) {
-                profileLabel.textContent = `${currentMember.nickname} (관리자)`;
+                profileLabel.textContent = `${shownNick} (관리자)`;
             } else if (currentMember?.role === "member") {
-                profileLabel.textContent = `${currentMember.nickname} (일반회원)`;
+                profileLabel.textContent = `${shownNick} (일반회원)`;
             } else if (currentMember?.role === "pending") {
-                profileLabel.textContent = `${currentMember.nickname} (승인대기)`;
+                profileLabel.textContent = `${shownNick} (승인대기)`;
             } else {
                 profileLabel.textContent = "프로필";
             }
@@ -694,8 +742,7 @@ function updateAuthUI() {
     renderApplications();
     renderInquiries();
     renderFanarts();
-    renderMemberRoleList();
-    renderApprovalModal();
+    renderAuthModalView();
 }
 
 function getRoleDisplayLabel(role) {
@@ -714,6 +761,9 @@ function renderAuthModalView() {
     const nickEl = document.getElementById("profileCardNick");
     const idEl = document.getElementById("profileCardId");
     const roleBadgeEl = document.getElementById("profileCardRoleBadge");
+    const subBadgeEl = document.getElementById("profileCardSubBadge");
+    const subCheckbox = document.getElementById("subNickActiveCheckbox");
+    const subInput = document.getElementById("profileSubNickInput");
 
     const hasUser = Boolean(currentMember);
     if (titleEl) {
@@ -723,20 +773,33 @@ function renderAuthModalView() {
     if (sessionPanel) sessionPanel.hidden = !hasUser;
 
     if (hasUser) {
+        const shownNick = getMemberDisplayNickname(currentMember);
+        const usingSubNick = Boolean(currentMember.isSubscribedRariruro && currentMember.subNick);
+
         if (avatarEl) avatarEl.src = currentMember.profileImage || "assets/jerrychu-character.png";
-        if (nickEl) nickEl.textContent = currentMember.nickname;
-        if (idEl) idEl.textContent = currentMember.id ? `SOOP ID: ${currentMember.id}` : "SOOP 계정 연동됨";
+        if (nickEl) nickEl.textContent = shownNick;
+        if (idEl) {
+            const basePart = currentMember.id
+                ? `SOOP ID: ${currentMember.id}`
+                : (isOwner ? "👑 운영자 계정 연동됨" : "SOOP 계정 연동됨");
+            idEl.textContent = usingSubNick && currentMember.nickname !== shownNick
+                ? `${basePart} · 기본 닉네임: ${currentMember.nickname}`
+                : basePart;
+        }
         if (roleBadgeEl) roleBadgeEl.textContent = getRoleDisplayLabel(currentMember.role);
+        if (subBadgeEl) subBadgeEl.hidden = !usingSubNick;
+        if (subCheckbox) subCheckbox.checked = Boolean(currentMember.isSubscribedRariruro);
+        if (subInput) subInput.value = currentMember.subNick || "";
 
         if (sessionInfo) {
             sessionInfo.innerHTML = "";
             const strong = document.createElement("strong");
-            strong.textContent = currentMember.nickname;
-            let detailMsg = "님(⏳ 승인 대기)으로 로그인되어 있습니다. 일정표·공지사항 열람은 가능하며, 운영자가 일반회원으로 지정하면 제이봤·팬아트·문의를 이용하실 수 있어요.";
+            strong.textContent = shownNick;
+            let detailMsg = "님(⏳ 승인 대기)으로 로그인되어 있습니다. 일정표·공지사항 열람은 가능하며, 운영자가 승인하면 제이봤·팬아트·문의를 이용하실 수 있어요.";
             if (isOwner) {
-                detailMsg = "님(👑 운영자)으로 로그인되어 있습니다. 모든 콘텐츠 관리 및 SOOP 회원 권한 지정/삭제가 가능합니다.";
+                detailMsg = "님(👑 운영자)으로 로그인되어 있습니다. 모든 콘텐츠 관리 및 회원 승인·삭제가 가능합니다.";
             } else if (isAdmin) {
-                detailMsg = "님(🛡️ 관리자)으로 로그인되어 있습니다. 일정표·공지·방송 설정 관리가 가능하며, 회원 권한 변경은 운영자만 할 수 있습니다.";
+                detailMsg = "님(🛡️ 관리자)으로 로그인되어 있습니다. 일정표·공지·방송 설정 관리가 가능하며, 회원 승인은 운영자만 할 수 있습니다.";
             } else if (currentMember.role === "member") {
                 detailMsg = "님(👤 일반 회원)으로 로그인되어 있습니다. 제이봤·팬아트·문의를 자유롭게 이용하실 수 있어요!";
             }
@@ -753,7 +816,7 @@ function renderAuthModalView() {
 function getSortedNonOwnerRoles() {
     const rolePriority = { pending: 0, member: 1, admin: 2 };
     return getStoredSoopRoles()
-        .filter((r) => !isOwnerSoopId(r.id) && !isOwnerSoopId(r.key))
+        .filter((r) => !isOwnerSoopAccount(r) && !isOwnerSoopId(r.key))
         .sort((a, b) => {
             const roleA = ["pending", "member", "admin"].includes(a.role) ? a.role : "pending";
             const roleB = ["pending", "member", "admin"].includes(b.role) ? b.role : "pending";
@@ -808,12 +871,22 @@ function renderRoleManagementRows(container, rows, { emptyText, showRequestNote 
         badge.className = role === "admin" ? "notice-pin-tag" : "status-badge";
         badge.textContent = getRoleDisplayLabel(role);
 
+        const shownName = getMemberDisplayNickname(member);
+        const usingSubNick = Boolean(member.isSubscribedRariruro && member.subNick);
         const nameEl = document.createElement("strong");
-        nameEl.textContent = member.id && member.nickname && member.id !== member.nickname
-            ? `${member.nickname} (${member.id})`
-            : displayName;
+        nameEl.textContent = member.id && shownName && member.id !== shownName
+            ? `${shownName} (${member.id})`
+            : shownName;
 
         info.append(badge, nameEl);
+        if (usingSubNick) {
+            const subTag = document.createElement("span");
+            subTag.className = "status-badge sub-nick-badge";
+            subTag.textContent = member.nickname && member.nickname !== shownName
+                ? `💎 구독닉 · 기본: ${member.nickname}`
+                : "💎 rariruro 구독중";
+            info.appendChild(subTag);
+        }
         infoWrap.appendChild(info);
 
         if (showRequestNote && member.requestMessage) {
@@ -876,8 +949,10 @@ function renderApprovalModal() {
     const nickEl = document.getElementById("approvalCardNick");
     const idEl = document.getElementById("approvalCardId");
     const roleBadgeEl = document.getElementById("approvalCardRoleBadge");
+    const subBadgeEl = document.getElementById("approvalCardSubBadge");
     const statusBox = document.getElementById("approvalStatusBox");
     const requestForm = document.getElementById("approvalRequestForm");
+    const subNickInput = document.getElementById("approvalSubNickInput");
     const messageInput = document.getElementById("approvalMessageInput");
     const submitBtn = document.getElementById("submitApprovalRequestBtn");
     const ownerPanel = document.getElementById("ownerApprovalPanel");
@@ -890,10 +965,21 @@ function renderApprovalModal() {
     if (titleEl) titleEl.textContent = isOwner ? "👑 회원 승인 관리" : "✅ 회원 승인";
     if (!hasUser) return;
 
+    const shownNick = getMemberDisplayNickname(currentMember);
+    const usingSubNick = Boolean(currentMember.isSubscribedRariruro && currentMember.subNick);
+
     if (avatarEl) avatarEl.src = currentMember.profileImage || "assets/jerrychu-character.png";
-    if (nickEl) nickEl.textContent = currentMember.nickname;
-    if (idEl) idEl.textContent = currentMember.id ? `SOOP ID: ${currentMember.id}` : "SOOP 계정 연동됨";
+    if (nickEl) nickEl.textContent = shownNick;
+    if (idEl) {
+        const basePart = currentMember.id
+            ? `SOOP ID: ${currentMember.id}`
+            : (isOwner ? "👑 운영자 계정 연동됨" : "SOOP 계정 연동됨");
+        idEl.textContent = usingSubNick && currentMember.nickname !== shownNick
+            ? `${basePart} · 기본 닉네임: ${currentMember.nickname}`
+            : basePart;
+    }
     if (roleBadgeEl) roleBadgeEl.textContent = getRoleDisplayLabel(currentMember.role);
+    if (subBadgeEl) subBadgeEl.hidden = !usingSubNick;
 
     const rolesList = getStoredSoopRoles();
     const myRecord = findStoredRoleRecord(rolesList, currentMember.id, currentMember.nickname);
@@ -904,7 +990,7 @@ function renderApprovalModal() {
         const desc = document.createElement("div");
         if (isOwner) {
             strong.textContent = "👑 운영자 계정 (자동 승인됨)";
-            desc.textContent = "아래 승인 요청 목록에서 대기 중인 회원을 일반회원 또는 관리자로 승인할 수 있습니다.";
+            desc.textContent = "운영자 전용 승인 관리창에서 대기 중인 회원을 승인할 수 있습니다.";
         } else if (isAdmin) {
             strong.textContent = "🛡️ 관리자 승인 완료";
             desc.textContent = "일반회원 권한(제이봤·팬아트·문의)과 관리자 권한(일정표·공지·방송현황 관리)이 모두 활성화되어 있어요.";
@@ -913,10 +999,10 @@ function renderApprovalModal() {
             desc.textContent = "제이봤, 팬아트, 문의를 모두 자유롭게 이용하실 수 있어요!";
         } else if (myRecord?.requestedAt) {
             strong.textContent = "📩 승인 신청이 접수되었습니다!";
-            desc.textContent = `신청 시간: ${new Date(myRecord.requestedAt).toLocaleString("ko-KR")} · 운영자(rariruro / ninhyuk2007)가 확인 후 승인하면 바로 이용 가능해요.`;
+            desc.textContent = `신청 시간: ${new Date(myRecord.requestedAt).toLocaleString("ko-KR")} · 운영자 확인 후 승인되면 바로 이용 가능해요.`;
         } else {
             strong.textContent = "⏳ 아직 일반회원 승인 전입니다";
-            desc.textContent = "아래에서 승인 신청을 남기면 운영자(rariruro / ninhyuk2007)가 확인 후 일반회원으로 승인해 드려요.";
+            desc.textContent = "아래에서 승인 신청을 남기면 운영자가 확인 후 승인해 드려요.";
         }
         statusBox.append(strong, desc);
         if (currentMember.role === "pending" && myRecord?.requestMessage) {
@@ -930,6 +1016,9 @@ function renderApprovalModal() {
     if (requestForm) {
         const showReqForm = currentMember.role === "pending";
         requestForm.hidden = !showReqForm;
+        if (showReqForm && subNickInput && !subNickInput.value && (currentMember.subNick || myRecord?.subNick)) {
+            subNickInput.value = currentMember.subNick || myRecord?.subNick || "";
+        }
         if (showReqForm && messageInput && !messageInput.value && myRecord?.requestMessage) {
             messageInput.value = myRecord.requestMessage;
         }
@@ -968,7 +1057,7 @@ function closeApprovalModal() {
     if (modal) modal.hidden = true;
 }
 
-function submitApprovalRequest(rawMessage) {
+function submitApprovalRequest(rawMessage, rawSubNick = "") {
     if (!currentMember) {
         startSoopOAuthLogin();
         return;
@@ -979,15 +1068,25 @@ function submitApprovalRequest(rawMessage) {
     }
 
     const message = String(rawMessage || "").trim() || "일반회원 승인을 신청합니다.";
+    const subNick = String(rawSubNick || "").trim();
+    const hasSubNick = Boolean(subNick);
     const rolesList = getStoredSoopRoles();
     let matched = findStoredRoleRecord(rolesList, currentMember.id, currentMember.nickname);
     const nowIso = new Date().toISOString();
+
+    if (soopUser && hasSubNick) {
+        soopUser.subNick = subNick;
+        soopUser.isSubscribedRariruro = true;
+        saveLocal(SOOP_USER_KEY, soopUser);
+    }
 
     if (!matched) {
         matched = {
             key: (currentMember.id || currentMember.nickname).toLowerCase(),
             id: currentMember.id || "",
             nickname: currentMember.nickname,
+            subNick: hasSubNick ? subNick : (currentMember.subNick || ""),
+            isSubscribedRariruro: hasSubNick || Boolean(currentMember.isSubscribedRariruro),
             profileImage: currentMember.profileImage || "",
             role: "pending",
             requestMessage: message,
@@ -999,15 +1098,57 @@ function submitApprovalRequest(rawMessage) {
         matched.id = currentMember.id || matched.id || "";
         matched.nickname = currentMember.nickname || matched.nickname;
         matched.profileImage = currentMember.profileImage || matched.profileImage || "";
+        if (hasSubNick) {
+            matched.subNick = subNick;
+            matched.isSubscribedRariruro = true;
+        }
         matched.requestMessage = message;
         matched.requestedAt = nowIso;
         matched.updatedAt = nowIso;
     }
 
     saveLocal(SOOP_ROLES_KEY, rolesList);
-    updateAuthUI();
+    applySoopUserUI();
     notifyAuthSync({ type: "soop_auth_changed" });
     showToast("승인 신청이 접수되었습니다! 운영자 확인 후 승인됩니다 ♡");
+}
+
+function saveProfileSubscriptionNick() {
+    if (!currentMember || !soopUser) {
+        startSoopOAuthLogin();
+        return;
+    }
+    const checkbox = document.getElementById("subNickActiveCheckbox");
+    const input = document.getElementById("profileSubNickInput");
+    const isSub = Boolean(checkbox?.checked);
+    const subNick = String(input?.value || "").trim();
+
+    if (isSub && !subNick) {
+        showToast("rariruro 방송국에서 사용 중인 구독닉을 입력해 주세요.");
+        input?.focus();
+        return;
+    }
+
+    soopUser.isSubscribedRariruro = isSub && Boolean(subNick);
+    soopUser.subNick = subNick;
+    saveLocal(SOOP_USER_KEY, soopUser);
+
+    const rolesList = getStoredSoopRoles();
+    const matched = findStoredRoleRecord(rolesList, currentMember.id, currentMember.nickname);
+    if (matched) {
+        matched.isSubscribedRariruro = soopUser.isSubscribedRariruro;
+        matched.subNick = subNick;
+        matched.updatedAt = new Date().toISOString();
+        saveLocal(SOOP_ROLES_KEY, rolesList);
+    }
+
+    applySoopUserUI();
+    notifyAuthSync({ type: "soop_auth_changed" });
+    showToast(
+        soopUser.isSubscribedRariruro
+            ? `💎 rariruro 구독닉 '${subNick}'(으)로 표시됩니다!`
+            : "기본 SOOP 닉네임으로 표시됩니다."
+    );
 }
 
 function openAdminModal() {
@@ -1021,7 +1162,7 @@ function closeAdminModal() {
 
 async function setMemberRoleByNickname(targetIdentifier, nextRole) {
     if (!isOwner) {
-        showToast("권한 부여 및 해제는 운영자(rariruro / ninhyuk2007)만 할 수 있습니다.");
+        showToast("권한 승인은 운영자만 할 수 있습니다.");
         return;
     }
     const cleanTarget = targetIdentifier.trim();
@@ -1030,7 +1171,7 @@ async function setMemberRoleByNickname(targetIdentifier, nextRole) {
         return;
     }
     if (isOwnerSoopId(cleanTarget)) {
-        showToast("운영자(rariruro / ninhyuk2007) 권한은 변경할 수 없습니다.");
+        showToast("운영자 권한은 변경할 수 없습니다.");
         return;
     }
 
@@ -1072,7 +1213,7 @@ async function deleteMemberProfileByNickname(targetIdentifier) {
     const cleanTarget = targetIdentifier.trim();
     if (!cleanTarget) return;
     if (isOwnerSoopId(cleanTarget)) {
-        showToast("운영자(rariruro / ninhyuk2007) 계정은 삭제할 수 없습니다.");
+        showToast("운영자 계정은 삭제할 수 없습니다.");
         return;
     }
     if (!confirm(`'${cleanTarget}' 회원을 권한 목록에서 삭제할까요?`)) return;
@@ -1136,8 +1277,10 @@ document.getElementById("approvalGuestLoginBtn")?.addEventListener("click", () =
 document.getElementById("approvalRequestForm")?.addEventListener("submit", (event) => {
     event.preventDefault();
     const input = document.getElementById("approvalMessageInput");
-    submitApprovalRequest(input?.value || "");
+    const subInput = document.getElementById("approvalSubNickInput");
+    submitApprovalRequest(input?.value || "", subInput?.value || "");
 });
+document.getElementById("saveProfileSubNickBtn")?.addEventListener("click", saveProfileSubscriptionNick);
 document.getElementById("approvalGrantBtn")?.addEventListener("click", () => {
     const input = document.getElementById("approvalGrantNicknameInput");
     const roleSelect = document.getElementById("approvalGrantRoleSelect");
@@ -3815,10 +3958,12 @@ async function loadSoopServerConfig() {
 }
 
 function getLoggedInAuthorNickname() {
-    const soopNick = (soopUser?.nickname || "").trim();
-    const memberNick = (currentMember?.nickname || "").trim();
-    if (soopNick && soopNick !== "SOOP 회원") return soopNick;
-    return memberNick || soopNick;
+    if (currentMember) {
+        const display = getMemberDisplayNickname(currentMember);
+        if (display) return display;
+    }
+    const soopDisplay = getMemberDisplayNickname(soopUser);
+    return soopDisplay;
 }
 
 function prefillSoopNickname() {
@@ -4008,12 +4153,14 @@ async function handleSoopOAuthCallback() {
         soopUser = {
             id: data.id || data.user_id || "",
             nickname: (data.nickname || data.user_nick || data.id || "SOOP 회원").trim(),
+            subNick: (data.sub_nick || data.subNick || "").trim(),
+            isSubscribedRariruro: Boolean(data.is_subscribed_rariruro && (data.sub_nick || data.subNick)),
             profileImage: normalizeClientThumbUrl(data.profile_image || data.profile_img || "")
         };
         saveLocal(SOOP_USER_KEY, soopUser);
         applySoopUserUI();
         notifyAuthSync({ type: "soop_auth_changed" });
-        showToast(`💙 ${soopUser.nickname}님, SOOP 로그인 완료!`);
+        showToast(`💙 ${getMemberDisplayNickname(currentMember) || soopUser.nickname}님, SOOP 로그인 완료!`);
     } catch (error) {
         console.error("SOOP OAuth 콜백 오류:", error);
         showToast(error?.message ? `SOOP 로그인 실패: ${error.message}` : "SOOP 로그인 처리 중 오류가 발생했습니다.");

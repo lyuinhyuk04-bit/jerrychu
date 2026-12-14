@@ -4,7 +4,8 @@ const {
     handlePreflight,
     readJsonBody,
     normalizeUserProfile,
-    isOwnerSoopId
+    isOwnerSoopAccount,
+    decodeJwtPayload
 } = require("./_shared");
 
 /**
@@ -81,6 +82,17 @@ module.exports = async function handler(req, res) {
         }
 
         let profile = normalizeUserProfile(tokenData);
+        const jwtPayload = decodeJwtPayload(tokenData.id_token) || decodeJwtPayload(accessToken);
+        if (jwtPayload) {
+            const jwtProfile = normalizeUserProfile(jwtPayload);
+            profile = {
+                id: profile.id || jwtProfile.id,
+                nickname: profile.nickname || jwtProfile.nickname,
+                sub_nick: profile.sub_nick || jwtProfile.sub_nick,
+                is_subscribed_rariruro: Boolean(profile.is_subscribed_rariruro || jwtProfile.is_subscribed_rariruro),
+                profile_image: profile.profile_image || jwtProfile.profile_image
+            };
+        }
 
         // 공식 /user/stationinfo API로 실제 닉네임·아이디·프로필 이미지 조회
         try {
@@ -110,6 +122,13 @@ module.exports = async function handler(req, res) {
                     is_subscribed_rariruro: Boolean(stationProfile.is_subscribed_rariruro || profile.is_subscribed_rariruro),
                     profile_image: stationProfile.profile_image || profile.profile_image
                 };
+                if (!profile.id) {
+                    console.info("[SOOP /api/soop/token] /user/stationinfo에 id 필드 없음:", {
+                        topKeys: Object.keys(stationData || {}),
+                        dataKeys: stationData?.data && typeof stationData.data === "object" ? Object.keys(stationData.data) : [],
+                        stationKeys: stationData?.station && typeof stationData.station === "object" ? Object.keys(stationData.station) : []
+                    });
+                }
             } else {
                 console.error("[SOOP /api/soop/token] /user/stationinfo 조회 실패 (폴백 로그인 처리):", {
                     url: settings.userStationInfoUrl,
@@ -122,7 +141,11 @@ module.exports = async function handler(req, res) {
         }
 
         const resolvedNickname = profile.nickname || profile.id || "SOOP 회원";
-        const isOwner = isOwnerSoopId(profile.id);
+        const isOwner = isOwnerSoopAccount({
+            id: profile.id,
+            nickname: resolvedNickname,
+            subNick: profile.sub_nick
+        });
 
         // 방문자 access_token 및 client_secret은 브라우저에 노출하지 않음
         return sendJson(res, 200, {
