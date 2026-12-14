@@ -1185,6 +1185,9 @@ function openApprovalModal() {
     renderApprovalModal();
     const modal = document.getElementById("approvalModal");
     if (modal) modal.hidden = false;
+    if (isSupabaseConnected) {
+        fetchSoopRolesFromSupabase();
+    }
 }
 
 function closeApprovalModal() {
