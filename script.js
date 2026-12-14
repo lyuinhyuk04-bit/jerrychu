@@ -110,13 +110,14 @@ const defaultNotices = [
     }
 ];
 
+const DEFAULT_SOOP_BJ_ID = "rariruro";
 const defaultLiveConfig = {
-    mode: CONFIG.SOOP_BJ_ID ? "auto" : "manual",
+    mode: "auto",
     status: "preparing",
     headline: "방송 준비 중이에요!",
     message: "조금만 기다려주세요! ♡",
-    soopBjId: CONFIG.SOOP_BJ_ID || "",
-    stationUrl: CONFIG.SOOP_STATION_URL || "https://www.sooplive.co.kr/",
+    soopBjId: CONFIG.SOOP_BJ_ID || DEFAULT_SOOP_BJ_ID,
+    stationUrl: CONFIG.SOOP_STATION_URL || `https://ch.sooplive.co.kr/${CONFIG.SOOP_BJ_ID || DEFAULT_SOOP_BJ_ID}`,
     previewUrl: ""
 };
 
@@ -147,7 +148,17 @@ let applications = loadData(APPLY_KEY, []);
 let inquiries = loadData(INQUIRY_KEY, []);
 let fanarts = loadData(FANART_KEY, defaultFanarts);
 let likedFanartIds = new Set(loadData(FANART_LIKED_KEY, []));
-let liveConfig = { ...defaultLiveConfig, ...loadData(LIVE_KEY, {}) };
+const storedLiveConfig = loadData(LIVE_KEY, {});
+let liveConfig = { ...defaultLiveConfig, ...storedLiveConfig };
+if (!String(liveConfig.soopBjId || "").trim()) {
+    liveConfig.soopBjId = CONFIG.SOOP_BJ_ID || DEFAULT_SOOP_BJ_ID;
+}
+if (!liveConfig.stationUrl || liveConfig.stationUrl === "https://www.sooplive.co.kr/") {
+    liveConfig.stationUrl = `https://ch.sooplive.co.kr/${encodeURIComponent(liveConfig.soopBjId)}`;
+}
+if (!storedLiveConfig?.manualModeLocked && !String(storedLiveConfig?.soopBjId || "").trim()) {
+    liveConfig.mode = "auto";
+}
 
 /* ==============================
    2. 로컬 저장소 및 유틸리티
@@ -2121,7 +2132,10 @@ function applyLiveCardUI(statusKey, headline, message, subInfoText = "", liveMet
             const resolvedPreview = liveConfig.previewUrl || liveMeta.thumbnailUrl || "assets/79121791738145771.png";
             if (previewImg) {
                 previewImg.dataset.fallbackUsed = "";
-                previewImg.src = resolvedPreview;
+                const withLiveBust = (resolvedPreview.includes("liveimg.sooplive.co.kr") && !resolvedPreview.includes("?"))
+                    ? `${resolvedPreview}?t=${Math.floor(Date.now() / 30000)}`
+                    : resolvedPreview;
+                previewImg.src = withLiveBust;
             }
             if (previewTitle) {
                 previewTitle.textContent = liveMeta.title || message || headline || "제리츄 방송 중!";
@@ -2146,7 +2160,7 @@ function normalizeClientThumbUrl(rawThumb, broadNo = "") {
 }
 
 async function checkSoopLiveStatus(bjId) {
-    const resolvedBjId = (bjId || soopServerConfig?.bjId || "").trim();
+    const resolvedBjId = (bjId || soopServerConfig?.bjId || DEFAULT_SOOP_BJ_ID).trim();
     const liveProxyUrl = getSoopLiveProxyUrl();
 
     if (liveProxyUrl) {
@@ -2177,9 +2191,6 @@ async function checkSoopLiveStatus(bjId) {
                         bjId: resolvedUserId,
                         userNick: payload.user_nick || ""
                     };
-                }
-                if (payload && payload.configured === false) {
-                    return null;
                 }
             }
         } catch {
@@ -2216,7 +2227,7 @@ async function checkSoopLiveStatus(bjId) {
 }
 
 async function refreshLiveStatus() {
-    const activeBjId = (liveConfig.soopBjId || soopServerConfig?.bjId || "").trim();
+    const activeBjId = (liveConfig.soopBjId || soopServerConfig?.bjId || DEFAULT_SOOP_BJ_ID).trim();
     if (liveConfig.mode === "auto" && (activeBjId || soopServerConfig?.configured)) {
         const soopResult = await checkSoopLiveStatus(activeBjId);
         const displayBjId = soopResult?.userNick || soopResult?.bjId || activeBjId || "제리츄";
@@ -2299,11 +2310,12 @@ document.getElementById("liveForm").addEventListener("submit", async (event) => 
 
     liveConfig = {
         mode: document.getElementById("liveModeInput").value,
+        manualModeLocked: document.getElementById("liveModeInput").value === "manual",
         status,
         headline: document.getElementById("liveHeadlineInput").value.trim() || preset.headline,
         message: document.getElementById("liveMessageInput").value.trim() || preset.message,
-        soopBjId: document.getElementById("liveSoopIdInput").value.trim(),
-        stationUrl: document.getElementById("liveStationUrlInput").value.trim() || "https://www.sooplive.co.kr/",
+        soopBjId: document.getElementById("liveSoopIdInput").value.trim() || DEFAULT_SOOP_BJ_ID,
+        stationUrl: document.getElementById("liveStationUrlInput").value.trim() || `https://ch.sooplive.co.kr/${DEFAULT_SOOP_BJ_ID}`,
         previewUrl: document.getElementById("livePreviewUrlInput").value.trim()
     };
 
@@ -4517,4 +4529,9 @@ if (popupParam === "admin") {
     await handleSoopOAuthCallback();
     await refreshCachedSoopUserIfNeeded();
     await initDataLayer();
+    setInterval(() => {
+        if (!document.hidden && liveConfig.mode === "auto") {
+            refreshLiveStatus();
+        }
+    }, 60000);
 })();

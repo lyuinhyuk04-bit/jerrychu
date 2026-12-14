@@ -5,6 +5,7 @@
 
 const DEFAULT_API_BASE_URL = "https://openapi.sooplive.com";
 const DEFAULT_REDIRECT_URI = "https://jerrychu.vercel.app/";
+const DEFAULT_BJ_ID = "rariruro";
 const OWNER_SOOP_IDS = new Set(["rariruro", "ninhyuk2007"]);
 const OWNER_SOOP_NICKS = new Set(["제리츄", "kain2", "[츄앙]kain2"]);
 
@@ -48,7 +49,7 @@ function getSoopServerSettings() {
         tokenUrl: (process.env.SOOP_TOKEN_URL || `${apiBaseUrl}/auth/token`).trim(),
         userStationInfoUrl: (process.env.SOOP_USERINFO_URL || `${apiBaseUrl}/user/stationinfo`).trim(),
         liveListUrl: (process.env.SOOP_LIVE_URL || `${apiBaseUrl}/broad/list`).trim(),
-        bjId: (process.env.SOOP_BJ_ID || "").trim(),
+        bjId: (process.env.SOOP_BJ_ID || DEFAULT_BJ_ID).trim(),
         bjNick: (process.env.SOOP_BJ_NICK || "제리츄").trim(),
         scope: (process.env.SOOP_SCOPE || "").trim()
     };
@@ -146,6 +147,7 @@ function normalizeUserProfile(raw) {
 module.exports = {
     DEFAULT_API_BASE_URL,
     DEFAULT_REDIRECT_URI,
+    DEFAULT_BJ_ID,
     OWNER_SOOP_IDS,
     OWNER_SOOP_NICKS,
     isOwnerSoopId,
