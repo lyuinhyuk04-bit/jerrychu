@@ -10,6 +10,7 @@ const FANART_KEY = "jerrychu_fanarts";
 const FANART_LIKED_KEY = "jerrychu_fanart_liked";
 const LIVE_KEY = "jerrychu_live_status";
 const SOOP_ROLES_KEY = "jerrychu_soop_roles";
+const OWNER_VIEW_MODE_KEY = "jerrychu_owner_view_mode";
 const OWNER_SOOP_IDS = new Set(["rariruro", "ninhyuk2007"]);
 const OWNER_SOOP_NICKS = new Set(["제리츄", "kain2", "[츄앙]kain2"]);
 const popupParam = new URLSearchParams(window.location.search).get("popup");
@@ -31,6 +32,7 @@ let supabaseClient = null;
 let isSupabaseConnected = false;
 let isAdmin = false;
 let isOwner = false;
+let isRealOwner = false;
 let currentMember = null; // { id, nickname, profileImage, role: "pending" | "member" | "admin" | "owner" }
 
 function isOwnerSoopId(id) {
@@ -329,9 +331,29 @@ function findStoredRoleRecord(rolesList, id, nickname) {
     }) || null;
 }
 
+function getOwnerViewMode() {
+    return localStorage.getItem(OWNER_VIEW_MODE_KEY) === "member" ? "member" : "owner";
+}
+
+function setOwnerViewMode(mode) {
+    if (!isRealOwner) {
+        showToast("운영자 계정에서만 역할을 전환할 수 있습니다.");
+        return;
+    }
+    const nextMode = mode === "member" ? "member" : "owner";
+    if (nextMode === "member") {
+        localStorage.setItem(OWNER_VIEW_MODE_KEY, "member");
+    } else {
+        localStorage.removeItem(OWNER_VIEW_MODE_KEY);
+    }
+    applySoopUserUI();
+    showToast(nextMode === "member" ? "👤 일반회원 모드로 전환되었습니다." : "👑 운영자 모드로 돌아왔습니다.");
+}
+
 function syncAuthStateFromSoopUser() {
     if (!soopUser || (!soopUser.id && !soopUser.nickname)) {
         currentMember = null;
+        isRealOwner = false;
         isOwner = false;
         isAdmin = false;
         return;
@@ -351,9 +373,10 @@ function syncAuthStateFromSoopUser() {
         resolvedSubActive = false;
     }
 
+    isRealOwner = isOwnerSoopAccount({ id: userId, nickname: userNick, subNick: resolvedSubNick });
     let resolvedRole = "pending";
-    if (isOwnerSoopAccount({ id: userId, nickname: userNick, subNick: resolvedSubNick })) {
-        resolvedRole = "owner";
+    if (isRealOwner) {
+        resolvedRole = getOwnerViewMode() === "member" ? "member" : "owner";
     } else if (matched) {
         if (["member", "admin"].includes(matched.role)) {
             resolvedRole = matched.role;
@@ -723,6 +746,10 @@ function updateAuthUI() {
             : "SOOP 공식 로그인 연동 · 로컬 저장 모드";
     }
 
+    document.querySelectorAll(".real-owner-only").forEach((el) => {
+        el.hidden = !isRealOwner;
+    });
+
     document.querySelectorAll(".owner-only").forEach((el) => {
         el.hidden = !isOwner;
     });
@@ -798,12 +825,21 @@ function renderAuthModalView() {
             let detailMsg = "님(⏳ 승인 대기)으로 로그인되어 있습니다. 일정표·공지사항 열람은 가능하며, 운영자가 승인하면 제이봤·팬아트·문의를 이용하실 수 있어요.";
             if (isOwner) {
                 detailMsg = "님(👑 운영자)으로 로그인되어 있습니다. 모든 콘텐츠 관리 및 회원 승인·삭제가 가능합니다.";
+            } else if (isRealOwner) {
+                detailMsg = "님(👤 일반회원 보기 모드)으로 전환되어 있습니다. 위 버튼으로 언제든 👑 운영자 모드로 돌아갈 수 있어요.";
             } else if (isAdmin) {
                 detailMsg = "님(🛡️ 관리자)으로 로그인되어 있습니다. 일정표·공지·방송 설정 관리가 가능하며, 회원 승인은 운영자만 할 수 있습니다.";
             } else if (currentMember.role === "member") {
                 detailMsg = "님(👤 일반 회원)으로 로그인되어 있습니다. 제이봤·팬아트·문의를 자유롭게 이용하실 수 있어요!";
             }
             sessionInfo.append("현재 ", strong, detailMsg);
+        }
+
+        const ownerBtn = document.getElementById("switchToOwnerBtn");
+        const memberBtn = document.getElementById("switchToMemberBtn");
+        if (ownerBtn && memberBtn) {
+            ownerBtn.classList.toggle("active", isOwner);
+            memberBtn.classList.toggle("active", !isOwner);
         }
     }
 
@@ -991,6 +1027,9 @@ function renderApprovalModal() {
         if (isOwner) {
             strong.textContent = "👑 운영자 계정 (자동 승인됨)";
             desc.textContent = "운영자 전용 승인 관리창에서 대기 중인 회원을 승인할 수 있습니다.";
+        } else if (isRealOwner) {
+            strong.textContent = "👤 일반회원 보기 모드 (운영자 전환 가능)";
+            desc.textContent = "현재 일반회원 화면으로 보고 있습니다. 아래 전환 버튼으로 언제든 👑 운영자 모드로 돌아갈 수 있어요.";
         } else if (isAdmin) {
             strong.textContent = "🛡️ 관리자 승인 완료";
             desc.textContent = "일반회원 권한(제이봤·팬아트·문의)과 관리자 권한(일정표·공지·방송현황 관리)이 모두 활성화되어 있어요.";
@@ -1029,6 +1068,11 @@ function renderApprovalModal() {
 
     if (ownerPanel) {
         ownerPanel.hidden = !isOwner;
+    }
+
+    const approvalSwitchBtn = document.getElementById("approvalOwnerSwitchBtn");
+    if (approvalSwitchBtn) {
+        approvalSwitchBtn.textContent = isOwner ? "👤 일반회원으로 전환" : "👑 운영자로 돌아가기";
     }
 
     if (isOwner && queueList) {
@@ -1281,6 +1325,11 @@ document.getElementById("approvalRequestForm")?.addEventListener("submit", (even
     submitApprovalRequest(input?.value || "", subInput?.value || "");
 });
 document.getElementById("saveProfileSubNickBtn")?.addEventListener("click", saveProfileSubscriptionNick);
+document.getElementById("switchToOwnerBtn")?.addEventListener("click", () => setOwnerViewMode("owner"));
+document.getElementById("switchToMemberBtn")?.addEventListener("click", () => setOwnerViewMode("member"));
+document.getElementById("approvalOwnerSwitchBtn")?.addEventListener("click", () => {
+    setOwnerViewMode(isOwner ? "member" : "owner");
+});
 document.getElementById("approvalGrantBtn")?.addEventListener("click", () => {
     const input = document.getElementById("approvalGrantNicknameInput");
     const roleSelect = document.getElementById("approvalGrantRoleSelect");
@@ -1507,13 +1556,18 @@ weekButton.addEventListener("click", () => {
     renderWeek();
 });
 
+function shiftCurrentWeek(deltaDays) {
+    currentWeek.setDate(currentWeek.getDate() + deltaDays);
+    renderWeek();
+    renderScheduleManagement();
+}
+
 document.getElementById("previousMonth").addEventListener("click", () => {
     if (topScheduleView === "month") {
         currentMonth.setMonth(currentMonth.getMonth() - 1);
         renderMonth();
     } else {
-        currentWeek.setDate(currentWeek.getDate() - 7);
-        renderWeek();
+        shiftCurrentWeek(-7);
     }
 });
 
@@ -1522,8 +1576,7 @@ document.getElementById("nextMonth").addEventListener("click", () => {
         currentMonth.setMonth(currentMonth.getMonth() + 1);
         renderMonth();
     } else {
-        currentWeek.setDate(currentWeek.getDate() + 7);
-        renderWeek();
+        shiftCurrentWeek(7);
     }
 });
 
@@ -1533,15 +1586,10 @@ document.getElementById("todayJumpButton").addEventListener("click", () => {
     renderAllSchedules();
 });
 
-document.getElementById("previousWeek").addEventListener("click", () => {
-    currentWeek.setDate(currentWeek.getDate() - 7);
-    renderWeek();
-});
-
-document.getElementById("nextWeek").addEventListener("click", () => {
-    currentWeek.setDate(currentWeek.getDate() + 7);
-    renderWeek();
-});
+document.getElementById("previousWeek").addEventListener("click", () => shiftCurrentWeek(-7));
+document.getElementById("nextWeek").addEventListener("click", () => shiftCurrentWeek(7));
+document.getElementById("prevMgmtWeek")?.addEventListener("click", () => shiftCurrentWeek(-7));
+document.getElementById("nextMgmtWeek")?.addEventListener("click", () => shiftCurrentWeek(7));
 
 /* ==============================
    8. 일정 편집 모달 (관리자) & 상세 모달 (방문자)
@@ -1682,17 +1730,31 @@ document.getElementById("deleteSchedule").addEventListener("click", async () => 
 
 function renderScheduleManagement() {
     const container = document.getElementById("scheduleManagement");
+    const mgmtWeekTitle = document.getElementById("mgmtWeekTitle");
     if (!container) return;
     container.innerHTML = "";
 
-    const entries = Object.entries(schedules)
-        .filter(([, s]) => scheduleFilter === "all" || s.type === scheduleFilter)
-        .sort((a, b) => b[0].localeCompare(a[0]));
+    const monday = getMonday(currentWeek);
+    if (mgmtWeekTitle) {
+        mgmtWeekTitle.textContent = `${monday.getFullYear()}년 ${getWeekRangeLabel(monday)} (월~일)`;
+    }
+
+    const entries = [];
+    for (let i = 0; i < 7; i++) {
+        const date = new Date(monday);
+        date.setDate(monday.getDate() + i);
+        const key = dateKey(date);
+        const schedule = schedules[key];
+        if (!schedule) continue;
+        if (scheduleFilter === "all" || schedule.type === scheduleFilter) {
+            entries.push([key, schedule]);
+        }
+    }
 
     if (entries.length === 0) {
         const empty = document.createElement("div");
         empty.className = "empty-state";
-        empty.textContent = "표시할 일정이 없습니다.";
+        empty.textContent = `${getWeekRangeLabel(monday)} (월~일) 주간에 등록된 일정이 없습니다.`;
         container.appendChild(empty);
         return;
     }
@@ -4170,6 +4232,7 @@ async function handleSoopOAuthCallback() {
 function logoutSoopUser() {
     soopUser = null;
     localStorage.removeItem(SOOP_USER_KEY);
+    localStorage.removeItem(OWNER_VIEW_MODE_KEY);
     applySoopUserUI();
     closeSoopLoginModal();
     closeApprovalModal();
@@ -4183,6 +4246,7 @@ function unlinkSoopUser() {
     }
     soopUser = null;
     localStorage.removeItem(SOOP_USER_KEY);
+    localStorage.removeItem(OWNER_VIEW_MODE_KEY);
     sessionStorage.removeItem(SOOP_STATE_KEY);
     ["applyName", "inquiryName", "fanartAuthor"].forEach((id) => {
         const input = document.getElementById(id);

@@ -283,11 +283,18 @@
             <section class="glass-card">
                 <div class="card-title">
                     <h2>등록된 일정 목록</h2>
-                    <div class="filter-pills" id="scheduleFilterGroup">
-                        <button class="filter-pill active" type="button" data-filter="all">전체</button>
-                        <button class="filter-pill" type="button" data-filter="broadcast">방송</button>
-                        <button class="filter-pill" type="button" data-filter="rest">휴방</button>
-                        <button class="filter-pill" type="button" data-filter="none">일정 없음</button>
+                    <div class="card-actions">
+                        <div class="week-navigation" aria-label="등록 일정 주간 이동">
+                            <button id="prevMgmtWeek" type="button" aria-label="이전 주">‹</button>
+                            <span id="mgmtWeekTitle">이번 주 (월~일)</span>
+                            <button id="nextMgmtWeek" type="button" aria-label="다음 주">›</button>
+                        </div>
+                        <div class="filter-pills" id="scheduleFilterGroup">
+                            <button class="filter-pill active" type="button" data-filter="all">전체</button>
+                            <button class="filter-pill" type="button" data-filter="broadcast">방송</button>
+                            <button class="filter-pill" type="button" data-filter="rest">휴방</button>
+                            <button class="filter-pill" type="button" data-filter="none">일정 없음</button>
+                        </div>
                     </div>
                 </div>
                 <div id="scheduleManagement" class="management-list"></div>
@@ -800,6 +807,17 @@
 
             <p id="sessionUserInfo" class="session-active-text"></p>
 
+            <div id="ownerRoleSwitchBox" class="owner-switch-box real-owner-only" hidden>
+                <div class="owner-switch-header">
+                    <span>👑 역할 모드 전환</span>
+                    <small>운영자 ↔ 일반회원 화면을 자유롭게 오갈 수 있어요</small>
+                </div>
+                <div class="filter-pills" role="group" aria-label="운영자 역할 전환">
+                    <button id="switchToOwnerBtn" class="filter-pill active" type="button">👑 운영자</button>
+                    <button id="switchToMemberBtn" class="filter-pill" type="button">👤 일반회원</button>
+                </div>
+            </div>
+
             <div id="subNickConfigBox" class="sub-nick-box">
                 <label class="checkbox-label">
                     <input id="subNickActiveCheckbox" type="checkbox">
@@ -875,6 +893,13 @@
             </div>
 
             <div id="approvalStatusBox" class="connection-box"></div>
+
+            <div id="approvalOwnerSwitchWrap" class="owner-switch-box real-owner-only" hidden>
+                <div class="owner-switch-header">
+                    <span>👑 역할 모드 전환</span>
+                    <button id="approvalOwnerSwitchBtn" class="secondary-button small-btn" type="button">👤 일반회원으로 전환</button>
+                </div>
+            </div>
 
             <form id="approvalRequestForm" class="stack-form" hidden>
                 <label for="approvalSubNickInput">rariruro(제리츄) 구독 중일 시 구독닉 (선택)</label>
