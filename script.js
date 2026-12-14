@@ -3882,7 +3882,10 @@ async function loadSoopServerConfig() {
 }
 
 function getLoggedInAuthorNickname() {
-    return (currentMember?.nickname || soopUser?.nickname || "").trim();
+    const soopNick = (soopUser?.nickname || "").trim();
+    const memberNick = (currentMember?.nickname || "").trim();
+    if (soopNick && soopNick !== "SOOP 회원") return soopNick;
+    return memberNick || soopNick;
 }
 
 function prefillSoopNickname() {
@@ -3903,11 +3906,11 @@ function prefillSoopNickname() {
             });
         }
         if (!nick) {
-            if (inquiryInput.dataset.prefilled === "true") {
+            if (inquiryInput.dataset.prefilled === "true" || inquiryInput.value.trim() === "SOOP 회원") {
                 inquiryInput.value = "";
                 delete inquiryInput.dataset.prefilled;
             }
-        } else if (!inquiryInput.value.trim() || inquiryInput.dataset.prefilled === "true") {
+        } else if (!inquiryInput.value.trim() || inquiryInput.dataset.prefilled === "true" || inquiryInput.value.trim() === "SOOP 회원") {
             inquiryInput.value = nick;
             inquiryInput.dataset.prefilled = "true";
         }
@@ -4360,6 +4363,38 @@ initPopupWindowMode();
    15. 초기 실행
 ============================== */
 
+async function refreshCachedSoopUserIfNeeded() {
+    if (!soopUser || soopUser.nickname !== "SOOP 회원") return;
+
+    if (soopUser.id) {
+        try {
+            const res = await fetch(`https://chapi.sooplive.co.kr/api/${encodeURIComponent(soopUser.id)}/station`);
+            if (res.ok) {
+                const data = await res.json();
+                const resolvedNick = String(data?.station?.user_nick || data?.station?.station_name || "").trim();
+                const resolvedThumb = normalizeClientThumbUrl(data?.profile_image || "");
+                if (resolvedNick && resolvedNick !== "SOOP 회원") {
+                    soopUser = {
+                        ...soopUser,
+                        nickname: resolvedNick,
+                        profileImage: soopUser.profileImage || resolvedThumb
+                    };
+                    saveLocal(SOOP_USER_KEY, soopUser);
+                    applySoopUserUI();
+                    return;
+                }
+            }
+        } catch {}
+    }
+
+    // id 없이 임시 "SOOP 회원"으로만 저장된 구버전 캐시는 정리하여 재로그인 시 실제 닉네임을 받도록 함
+    if (!soopUser.id) {
+        soopUser = null;
+        localStorage.removeItem(SOOP_USER_KEY);
+        applySoopUserUI();
+    }
+}
+
 renderAllSchedules();
 renderNotices();
 renderFanarts();
@@ -4372,5 +4407,6 @@ if (popupParam === "admin") {
 (async function bootstrapApp() {
     await loadSoopServerConfig();
     await handleSoopOAuthCallback();
+    await refreshCachedSoopUserIfNeeded();
     await initDataLayer();
 })();

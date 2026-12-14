@@ -15,6 +15,7 @@ function getSoopServerSettings() {
         redirectUri: (process.env.SOOP_REDIRECT_URI || DEFAULT_REDIRECT_URI).trim(),
         authUrl: (process.env.SOOP_AUTH_URL || `${apiBaseUrl}/auth/code`).trim(),
         tokenUrl: (process.env.SOOP_TOKEN_URL || `${apiBaseUrl}/auth/token`).trim(),
+        userStationInfoUrl: (process.env.SOOP_USERINFO_URL || `${apiBaseUrl}/user/stationinfo`).trim(),
         liveListUrl: (process.env.SOOP_LIVE_URL || `${apiBaseUrl}/broad/list`).trim(),
         bjId: (process.env.SOOP_BJ_ID || "").trim(),
         bjNick: (process.env.SOOP_BJ_NICK || "제리츄").trim(),
@@ -72,27 +73,35 @@ function normalizeThumbnailUrl(rawThumb, broadNo = "") {
 }
 
 function normalizeUserProfile(raw) {
-    const src = raw?.data?.user || raw?.data || raw?.user || raw || {};
-    const id = src.user_id || src.id || src.uid || src.bj_id || src.sub || "";
-    const nickname =
-        src.user_nick ||
-        src.nickname ||
-        src.station_name ||
-        src.name ||
-        src.preferred_username ||
-        "";
-    const profileImage =
-        src.profile_img ||
-        src.profile_image ||
-        src.profileImage ||
-        src.picture ||
-        src.avatar ||
-        "";
+    const candidates = [
+        raw,
+        raw?.data,
+        raw?.station,
+        raw?.data?.station,
+        raw?.user,
+        raw?.data?.user
+    ].filter((obj) => obj && typeof obj === "object");
+
+    const pickField = (keys) => {
+        for (const obj of candidates) {
+            for (const key of keys) {
+                const val = obj[key];
+                if (val !== undefined && val !== null && String(val).trim() !== "") {
+                    return String(val).trim();
+                }
+            }
+        }
+        return "";
+    };
+
+    const id = pickField(["user_id", "id", "bj_id", "uid", "sub"]);
+    const nickname = pickField(["user_nick", "nickname", "station_name", "name", "preferred_username"]);
+    const rawImg = pickField(["profile_img", "profile_image", "profileImage", "station_logo", "picture", "avatar"]);
 
     return {
-        id: id ? String(id).trim() : "",
-        nickname: nickname ? String(nickname).trim() : "",
-        profile_image: profileImage ? normalizeThumbnailUrl(String(profileImage)) || String(profileImage).trim() : ""
+        id,
+        nickname,
+        profile_image: rawImg ? (normalizeThumbnailUrl(rawImg) || rawImg) : ""
     };
 }
 

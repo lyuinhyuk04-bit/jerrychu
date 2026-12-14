@@ -84,7 +84,7 @@ module.exports = async function handler(req, res) {
     const queryBjId = typeof req.query?.bjId === "string" ? req.query.bjId.trim() : "";
     const queryBjNick = typeof req.query?.bjNick === "string" ? req.query.bjNick.trim() : "";
     const targetId = queryBjId || settings.bjId;
-    const targetNick = queryBjNick || settings.bjNick || "제리츄";
+    const targetNick = queryBjNick || (queryBjId ? "" : (settings.bjNick || "제리츄"));
 
     try {
         // 1) 검색 파라미터(select_key/select_value)로 우선 1페이지 조회

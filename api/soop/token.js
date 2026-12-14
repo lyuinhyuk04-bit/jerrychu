@@ -8,9 +8,9 @@ const {
 
 /**
  * POST /api/soop/token
- * 인가 코드(code)를 서버 측 환경변수(SOOP_CLIENT_ID, SOOP_CLIENT_SECRET)로 교환해
- * POST https://openapi.sooplive.com/auth/token 응답에 포함된 사용자 정보를 파싱해 반환합니다.
- * 추가 /user/* 조회는 호출하지 않으며, 닉네임이 없어도 기본 표시명("SOOP 회원")으로 정상 로그인 처리합니다.
+ * 1) 인가 코드(code)를 POST https://openapi.sooplive.com/auth/token 으로 교환해 access_token 발급
+ * 2) POST https://openapi.sooplive.com/user/stationinfo 로 실제 user_nick, user_id, profile_img 조회
+ *    (조회 실패 시에만 기본 표시명 "SOOP 회원"으로 안전하게 폴백 처리)
  */
 module.exports = async function handler(req, res) {
     if (handlePreflight(req, res, "POST, OPTIONS")) return;
@@ -79,7 +79,45 @@ module.exports = async function handler(req, res) {
             });
         }
 
-        const profile = normalizeUserProfile(tokenData);
+        let profile = normalizeUserProfile(tokenData);
+
+        // 공식 /user/stationinfo API로 실제 닉네임·아이디·프로필 이미지 조회
+        try {
+            const stationRes = await fetch(settings.userStationInfoUrl, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/x-www-form-urlencoded",
+                    Accept: "*/*"
+                },
+                body: new URLSearchParams({ access_token: accessToken }).toString()
+            });
+
+            const stationRawText = await stationRes.text();
+            let stationData = {};
+            try {
+                stationData = JSON.parse(stationRawText);
+            } catch {
+                stationData = {};
+            }
+
+            if (stationRes.ok) {
+                const stationProfile = normalizeUserProfile(stationData);
+                profile = {
+                    id: stationProfile.id || profile.id,
+                    nickname: stationProfile.nickname || profile.nickname,
+                    profile_image: stationProfile.profile_image || profile.profile_image
+                };
+            } else {
+                console.error("[SOOP /api/soop/token] /user/stationinfo 조회 실패 (폴백 로그인 처리):", {
+                    url: settings.userStationInfoUrl,
+                    status: stationRes.status,
+                    responseBody: stationRawText.slice(0, 1000)
+                });
+            }
+        } catch (stationErr) {
+            console.error("[SOOP /api/soop/token] /user/stationinfo 통신 예외 (폴백 로그인 처리):", stationErr);
+        }
+
         const resolvedNickname = profile.nickname || profile.id || "SOOP 회원";
 
         // 방문자 access_token 및 client_secret은 브라우저에 노출하지 않음
