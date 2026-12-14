@@ -9,7 +9,8 @@ const {
 /**
  * POST /api/soop/token
  * 인가 코드(code)를 서버 측 환경변수(SOOP_CLIENT_ID, SOOP_CLIENT_SECRET)로 교환해
- * 사용자 정보(닉네임, 프로필 이미지, ID)만 프론트엔드에 반환합니다.
+ * POST https://openapi.sooplive.com/auth/token 응답에 포함된 사용자 정보를 파싱해 반환합니다.
+ * 추가 /user/* 조회는 호출하지 않으며, 닉네임이 없어도 기본 표시명("SOOP 회원")으로 정상 로그인 처리합니다.
  */
 module.exports = async function handler(req, res) {
     if (handlePreflight(req, res, "POST, OPTIONS")) return;
@@ -32,7 +33,6 @@ module.exports = async function handler(req, res) {
         return sendJson(res, 400, { ok: false, error: "인가 코드(code)가 필요합니다." });
     }
 
-    // Open Redirect / 잘못된 redirect_uri 변조 방지: 서버 설정과 동일한 Redirect URI만 허용
     const requestedRedirect = typeof body.redirect_uri === "string" ? body.redirect_uri.trim() : "";
     const resolvedRedirectUri = requestedRedirect === settings.redirectUri
         ? requestedRedirect
@@ -79,62 +79,19 @@ module.exports = async function handler(req, res) {
             });
         }
 
-        // 토큰 응답 자체에 사용자 정보가 포함된 경우 우선 활용하고, 없으면 UserInfo 엔드포인트 호출
-        let profile = normalizeUserProfile(tokenData);
-        if (!profile.nickname) {
-            const userRes = await fetch(settings.userInfoUrl, {
-                method: "GET",
-                headers: {
-                    Authorization: `Bearer ${accessToken}`,
-                    Accept: "application/json"
-                }
-            });
+        const profile = normalizeUserProfile(tokenData);
+        const resolvedNickname = profile.nickname || profile.id || "SOOP 회원";
 
-            const userRawText = await userRes.text();
-            let userData = {};
-            try {
-                userData = JSON.parse(userRawText);
-            } catch {
-                userData = {};
-            }
-
-            if (!userRes.ok) {
-                console.error("[SOOP /api/soop/token] 사용자 정보 조회 실패:", {
-                    url: settings.userInfoUrl,
-                    status: userRes.status,
-                    responseBody: userRawText.slice(0, 1000)
-                });
-                return sendJson(res, 502, {
-                    ok: false,
-                    status: userRes.status,
-                    error: `SOOP 사용자 정보 조회 실패 (HTTP ${userRes.status})`,
-                    detail: userData.error_description || userData.message || userRawText.slice(0, 300)
-                });
-            }
-
-            profile = normalizeUserProfile(userData);
-        }
-
-        if (!profile.nickname) {
-            console.error("[SOOP /api/soop/token] 사용자 응답에서 닉네임 누락:", {
-                url: settings.userInfoUrl
-            });
-            return sendJson(res, 502, {
-                ok: false,
-                status: 502,
-                error: "SOOP 응답에서 닉네임을 찾을 수 없습니다."
-            });
-        }
-
-        // 방문자 access_token / client_secret은 브라우저에 전달하지 않음
+        // 방문자 access_token 및 client_secret은 브라우저에 노출하지 않음
         return sendJson(res, 200, {
             ok: true,
+            isLoggedIn: true,
             id: profile.id,
-            nickname: profile.nickname,
+            nickname: resolvedNickname,
             profile_image: profile.profile_image
         });
     } catch (error) {
-        console.error("SOOP OAuth token exchange error:", error);
+        console.error("[SOOP /api/soop/token] 서버 통신 예외:", error);
         return sendJson(res, 500, {
             ok: false,
             error: "SOOP 인증 서버 통신 중 오류가 발생했습니다."

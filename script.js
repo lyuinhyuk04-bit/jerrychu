@@ -1969,17 +1969,18 @@ function applyLiveCardUI(statusKey, headline, message, subInfoText = "", liveMet
     msgEl.textContent = message || preset.message;
     subEl.textContent = subInfoText;
 
-    const targetUrl = liveConfig.stationUrl ||
+    const baseStationUrl = liveMeta.stationUrl || liveConfig.stationUrl ||
         (liveConfig.soopBjId ? `https://ch.sooplive.co.kr/${encodeURIComponent(liveConfig.soopBjId)}` : "https://www.sooplive.co.kr/");
+    const targetUrl = (statusKey === "live" && liveMeta.liveUrl) ? liveMeta.liveUrl : baseStationUrl;
     soopBtn.href = targetUrl;
-    if (navSoop) navSoop.href = targetUrl;
+    if (navSoop) navSoop.href = baseStationUrl;
 
     const isLive = statusKey === "live";
     if (characterWrap) characterWrap.hidden = isLive;
     if (previewWrap) {
         previewWrap.hidden = !isLive;
         if (isLive) {
-            previewWrap.href = targetUrl;
+            previewWrap.href = liveMeta.liveUrl || targetUrl;
             const resolvedPreview = liveConfig.previewUrl || liveMeta.thumbnailUrl || "assets/79121791738145771.png";
             if (previewImg) {
                 previewImg.dataset.fallbackUsed = "";
@@ -1989,9 +1990,9 @@ function applyLiveCardUI(statusKey, headline, message, subInfoText = "", liveMet
                 previewTitle.textContent = liveMeta.title || message || headline || "제리츄 방송 중!";
             }
             if (viewerBadge) {
-                if (liveMeta.viewers) {
+                if (liveMeta.viewers !== null && liveMeta.viewers !== undefined && liveMeta.viewers !== "") {
                     viewerBadge.hidden = false;
-                    viewerBadge.textContent = `${liveMeta.viewers}명 시청 중`;
+                    viewerBadge.textContent = `${Number(liveMeta.viewers).toLocaleString("ko-KR")}명 시청 중`;
                 } else {
                     viewerBadge.hidden = true;
                 }
@@ -2000,13 +2001,20 @@ function applyLiveCardUI(statusKey, headline, message, subInfoText = "", liveMet
     }
 }
 
+function normalizeClientThumbUrl(rawThumb, broadNo = "") {
+    const thumb = typeof rawThumb === "string" ? rawThumb.trim() : "";
+    if (thumb.startsWith("//")) return `https:${thumb}`;
+    if (thumb.startsWith("http://") || thumb.startsWith("https://")) return thumb;
+    return broadNo ? `https://liveimg.sooplive.co.kr/m/${broadNo}` : "";
+}
+
 async function checkSoopLiveStatus(bjId) {
     const resolvedBjId = (bjId || soopServerConfig?.bjId || "").trim();
     const liveProxyUrl = getSoopLiveProxyUrl();
 
     if (liveProxyUrl) {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 4500);
+        const timer = setTimeout(() => controller.abort(), 5000);
         try {
             const query = resolvedBjId ? `?bjId=${encodeURIComponent(resolvedBjId)}` : "";
             const res = await fetch(`${liveProxyUrl}${query}`, {
@@ -2018,15 +2026,19 @@ async function checkSoopLiveStatus(bjId) {
             if (res.ok && contentType.includes("application/json")) {
                 const payload = await res.json();
                 if (payload?.ok) {
+                    const broadNo = payload.broad_no || payload.broadNo || null;
+                    const resolvedUserId = payload.user_id || payload.bjId || resolvedBjId;
                     return {
                         isLive: Boolean(payload.isLive),
-                        broadNo: payload.broadNo || null,
-                        title: payload.title || "제리츄 방송 진행 중!",
-                        thumbnailUrl: payload.thumbnailUrl || (payload.broadNo ? `https://liveimg.sooplive.co.kr/m/${payload.broadNo}` : ""),
-                        viewers: payload.viewers || null,
-                        stationName: payload.stationName || "",
-                        stationUrl: payload.stationUrl || "",
-                        bjId: payload.bjId || resolvedBjId
+                        broadNo,
+                        title: payload.broad_title || payload.title || "제리츄 방송 진행 중!",
+                        thumbnailUrl: normalizeClientThumbUrl(payload.broad_thumb || payload.thumbnailUrl, broadNo),
+                        viewers: payload.total_view_cnt ?? payload.viewers ?? null,
+                        broadStart: payload.broad_start || payload.broadStart || "",
+                        stationUrl: payload.stationUrl || (resolvedUserId ? `https://ch.sooplive.co.kr/${encodeURIComponent(resolvedUserId)}` : ""),
+                        liveUrl: payload.liveUrl || "",
+                        bjId: resolvedUserId,
+                        userNick: payload.user_nick || ""
                     };
                 }
                 if (payload && payload.configured === false) {
@@ -2055,7 +2067,8 @@ async function checkSoopLiveStatus(bjId) {
                 title: data.broad.broad_title || "제리츄 방송 진행 중!",
                 thumbnailUrl: `https://liveimg.sooplive.co.kr/m/${data.broad.broad_no}`,
                 viewers: data.broad.current_sum_viewer || null,
-                bjId: resolvedBjId
+                bjId: resolvedBjId,
+                stationUrl: `https://ch.sooplive.co.kr/${encodeURIComponent(resolvedBjId)}`
             };
         }
         return { isLive: false, bjId: resolvedBjId };
@@ -2069,20 +2082,25 @@ async function refreshLiveStatus() {
     const activeBjId = (liveConfig.soopBjId || soopServerConfig?.bjId || "").trim();
     if (liveConfig.mode === "auto" && (activeBjId || soopServerConfig?.configured)) {
         const soopResult = await checkSoopLiveStatus(activeBjId);
-        const displayBjId = soopResult?.bjId || activeBjId || "SOOP";
+        const displayBjId = soopResult?.userNick || soopResult?.bjId || activeBjId || "제리츄";
         if (soopResult?.stationUrl && (!liveConfig.stationUrl || liveConfig.stationUrl === "https://www.sooplive.co.kr/")) {
             liveConfig.stationUrl = soopResult.stationUrl;
         }
         if (soopResult?.isLive) {
+            const subText = soopResult.broadStart
+                ? `SOOP LIVE (${displayBjId}) · ${soopResult.broadStart} 시작`
+                : `SOOP LIVE 감지 (${displayBjId})`;
             applyLiveCardUI(
                 "live",
                 "지금 방송 중이에요! ♡",
                 soopResult.title,
-                `SOOP 라이브 감지 (${displayBjId})`,
+                subText,
                 {
                     title: soopResult.title,
                     thumbnailUrl: soopResult.thumbnailUrl,
-                    viewers: soopResult.viewers
+                    viewers: soopResult.viewers,
+                    liveUrl: soopResult.liveUrl,
+                    stationUrl: soopResult.stationUrl
                 }
             );
             return;
@@ -2090,9 +2108,13 @@ async function refreshLiveStatus() {
         if (soopResult && !soopResult.isLive) {
             const todaySched = schedules[dateKey(today)];
             if (todaySched && (todaySched.type === "rest" || todaySched.type === "none")) {
-                applyLiveCardUI("none", STATUS_PRESETS.none.headline, STATUS_PRESETS.none.message, "오늘 휴방/일정 없음");
+                applyLiveCardUI("none", STATUS_PRESETS.none.headline, STATUS_PRESETS.none.message, "오늘 휴방/일정 없음", {
+                    stationUrl: soopResult.stationUrl
+                });
             } else {
-                applyLiveCardUI("offline", STATUS_PRESETS.offline.headline, STATUS_PRESETS.offline.message, `SOOP (${displayBjId})`);
+                applyLiveCardUI("offline", STATUS_PRESETS.offline.headline, STATUS_PRESETS.offline.message, `SOOP (${displayBjId})`, {
+                    stationUrl: soopResult.stationUrl
+                });
             }
             return;
         }
@@ -3844,6 +3866,9 @@ async function loadSoopServerConfig() {
             bjId: data.bjId || ""
         };
 
+        if (soopServerConfig.configured && !localStorage.getItem(LIVE_KEY)) {
+            liveConfig.mode = "auto";
+        }
         if (soopServerConfig.bjId && !liveConfig.soopBjId) {
             liveConfig.soopBjId = soopServerConfig.bjId;
             if (!liveConfig.stationUrl || liveConfig.stationUrl === "https://www.sooplive.co.kr/") {
@@ -4022,12 +4047,13 @@ async function handleSoopOAuthCallback() {
         if (!res.ok) {
             throw new Error(data.error || "SOOP 토큰 교환 실패");
         }
-        if (!data?.nickname) throw new Error("사용자 정보 없음");
+        const isSuccess = Boolean(data?.isLoggedIn || data?.ok || data?.nickname);
+        if (!isSuccess) throw new Error("SOOP 로그인 응답을 확인할 수 없습니다.");
 
         soopUser = {
-            id: data.id || "",
-            nickname: data.nickname,
-            profileImage: data.profile_image || ""
+            id: data.id || data.user_id || "",
+            nickname: (data.nickname || data.user_nick || data.id || "SOOP 회원").trim(),
+            profileImage: normalizeClientThumbUrl(data.profile_image || data.profile_img || "")
         };
         saveLocal(SOOP_USER_KEY, soopUser);
         applySoopUserUI();

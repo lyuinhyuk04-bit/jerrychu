@@ -1,6 +1,6 @@
 /**
  * SOOP Open API Vercel 서버리스 함수 공통 유틸리티
- * ⚠️ SOOP_CLIENT_SECRET 및 SOOP_STREAMER_TOKEN은 절대 클라이언트로 반환하지 않습니다.
+ * ⚠️ SOOP_CLIENT_SECRET은 절대 클라이언트로 반환하거나 프론트엔드에 노출하지 않습니다.
  */
 
 const DEFAULT_API_BASE_URL = "https://openapi.sooplive.com";
@@ -15,10 +15,9 @@ function getSoopServerSettings() {
         redirectUri: (process.env.SOOP_REDIRECT_URI || DEFAULT_REDIRECT_URI).trim(),
         authUrl: (process.env.SOOP_AUTH_URL || `${apiBaseUrl}/auth/code`).trim(),
         tokenUrl: (process.env.SOOP_TOKEN_URL || `${apiBaseUrl}/auth/token`).trim(),
-        userInfoUrl: (process.env.SOOP_USERINFO_URL || `${apiBaseUrl}/user/info`).trim(),
-        liveCheckUrl: (process.env.SOOP_LIVE_URL || `${apiBaseUrl}/broad/live`).trim(),
-        streamerToken: (process.env.SOOP_STREAMER_TOKEN || "").trim(),
+        liveListUrl: (process.env.SOOP_LIVE_URL || `${apiBaseUrl}/broad/list`).trim(),
         bjId: (process.env.SOOP_BJ_ID || "").trim(),
+        bjNick: (process.env.SOOP_BJ_NICK || "제리츄").trim(),
         scope: (process.env.SOOP_SCOPE || "").trim()
     };
 }
@@ -65,36 +64,45 @@ async function readJsonBody(req) {
     }
 }
 
+function normalizeThumbnailUrl(rawThumb, broadNo = "") {
+    const thumb = typeof rawThumb === "string" ? rawThumb.trim() : "";
+    if (thumb.startsWith("//")) return `https:${thumb}`;
+    if (thumb.startsWith("http://") || thumb.startsWith("https://")) return thumb;
+    return broadNo ? `https://liveimg.sooplive.co.kr/m/${broadNo}` : "";
+}
+
 function normalizeUserProfile(raw) {
     const src = raw?.data?.user || raw?.data || raw?.user || raw || {};
-    const id = src.id || src.user_id || src.uid || src.bj_id || src.sub || "";
+    const id = src.user_id || src.id || src.uid || src.bj_id || src.sub || "";
     const nickname =
-        src.nickname ||
         src.user_nick ||
+        src.nickname ||
         src.station_name ||
         src.name ||
         src.preferred_username ||
         "";
     const profileImage =
-        src.profile_image ||
         src.profile_img ||
+        src.profile_image ||
         src.profileImage ||
         src.picture ||
         src.avatar ||
         "";
 
     return {
-        id: id ? String(id) : "",
-        nickname: nickname ? String(nickname) : "",
-        profile_image: profileImage ? String(profileImage) : ""
+        id: id ? String(id).trim() : "",
+        nickname: nickname ? String(nickname).trim() : "",
+        profile_image: profileImage ? normalizeThumbnailUrl(String(profileImage)) || String(profileImage).trim() : ""
     };
 }
 
 module.exports = {
+    DEFAULT_API_BASE_URL,
     DEFAULT_REDIRECT_URI,
     getSoopServerSettings,
     sendJson,
     handlePreflight,
     readJsonBody,
+    normalizeThumbnailUrl,
     normalizeUserProfile
 };
