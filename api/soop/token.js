@@ -106,6 +106,8 @@ module.exports = async function handler(req, res) {
                 profile = {
                     id: stationProfile.id || profile.id,
                     nickname: stationProfile.nickname || profile.nickname,
+                    sub_nick: stationProfile.sub_nick || profile.sub_nick,
+                    is_subscribed_rariruro: Boolean(stationProfile.is_subscribed_rariruro || profile.is_subscribed_rariruro),
                     profile_image: stationProfile.profile_image || profile.profile_image
                 };
             } else {
@@ -128,6 +130,8 @@ module.exports = async function handler(req, res) {
             isLoggedIn: true,
             id: profile.id,
             nickname: resolvedNickname,
+            sub_nick: profile.sub_nick || "",
+            is_subscribed_rariruro: Boolean(profile.is_subscribed_rariruro),
             profile_image: profile.profile_image,
             isOwner
         });

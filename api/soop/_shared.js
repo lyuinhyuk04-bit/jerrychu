@@ -101,11 +101,14 @@ function normalizeUserProfile(raw) {
 
     const id = pickField(["user_id", "id", "bj_id", "uid", "sub"]);
     const nickname = pickField(["user_nick", "nickname", "station_name", "name", "preferred_username"]);
+    const subNick = pickField(["sub_nick", "subscribe_nick", "subscription_nick", "subNick"]);
     const rawImg = pickField(["profile_img", "profile_image", "profileImage", "station_logo", "picture", "avatar"]);
 
     return {
         id,
         nickname,
+        sub_nick: subNick,
+        is_subscribed_rariruro: Boolean(subNick || raw?.is_subscribed_rariruro || raw?.data?.is_subscribed_rariruro),
         profile_image: rawImg ? (normalizeThumbnailUrl(rawImg) || rawImg) : ""
     };
 }

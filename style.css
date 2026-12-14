@@ -2199,6 +2199,28 @@ label {
     flex-shrink: 0;
 }
 
+.sub-nick-box {
+    margin: 12px 0 14px;
+    padding: 12px 14px;
+    border-radius: 16px;
+    background: rgba(154, 216, 255, 0.08);
+    border: 1px solid rgba(164, 224, 255, 0.28);
+}
+
+.sub-nick-box .checkbox-label {
+    margin-bottom: 8px;
+}
+
+.sub-nick-row {
+    margin-bottom: 6px;
+}
+
+.sub-nick-badge {
+    background: rgba(114, 206, 255, 0.2);
+    border-color: rgba(154, 224, 255, 0.55);
+    color: #d6f1ff;
+}
+
 .auth-tabs {
     margin-bottom: 16px;
 }
