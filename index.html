@@ -187,11 +187,12 @@
                         <span class="sparkle-mark s2" aria-hidden="true">✧</span>
                     </div>
 
-                    <a id="livePreviewWrap" class="live-preview-wrap" href="https://ch.sooplive.co.kr/rariruro" target="_blank" rel="noopener" hidden>
+                    <a id="livePreviewWrap" class="live-preview-wrap" href="https://ch.sooplive.com/rariruro" target="_blank" rel="noopener" hidden>
                         <img
                             id="livePreviewImage"
                             src="assets/79121791738145771.png"
                             alt="제리츄 실시간 방송 미리보기"
+                            referrerpolicy="no-referrer"
                             onerror="if (!this.dataset.fallbackUsed) { this.dataset.fallbackUsed = '1'; this.src = 'assets/79121791738145771.png'; }"
                         >
                         <div class="live-preview-overlay">
@@ -205,7 +206,7 @@
                     </a>
                 </div>
 
-                <a id="soopStationButton" class="soop-button" href="https://ch.sooplive.co.kr/rariruro" target="_blank" rel="noopener">
+                <a id="soopStationButton" class="soop-button" href="https://ch.sooplive.com/rariruro" target="_blank" rel="noopener">
                     <span>제리츄 방송국 바로가기</span>
                     <span aria-hidden="true">↗</span>
                 </a>
@@ -261,22 +262,6 @@
                         <span><i class="dot none-mark">●</i> 일정 없음</span>
                     </p>
                 </div>
-            </section>
-
-            <!-- 주간 방송 일정 -->
-            <section class="glass-card weekly-card">
-                <div class="card-title">
-                    <h2>
-                        <span class="title-icon" aria-hidden="true">⏰</span>
-                        주간 방송 일정
-                    </h2>
-                    <div class="week-navigation">
-                        <button id="previousWeek" type="button" aria-label="이전 주">‹</button>
-                        <span id="weekTitle">이번 주</span>
-                        <button id="nextWeek" type="button" aria-label="다음 주">›</button>
-                    </div>
-                </div>
-                <div id="weeklySchedule" class="weekly-schedule"></div>
             </section>
 
             <!-- 등록된 일정 목록 -->
@@ -364,7 +349,7 @@
                                 <option value="사연/플리">사연/플리 (작성자·운영자만 확인)</option>
                                 <option value="종겜츄">종겜츄</option>
                                 <option value="콘텐츠츄">콘텐츠츄</option>
-                                <option value="무섭츄">무섭츄</option>
+                                <option value="무섭츄">무섭츄 (작성자·운영자만 확인)</option>
                             </select>
                         </label>
 

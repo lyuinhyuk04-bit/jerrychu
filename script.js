@@ -117,7 +117,7 @@ const defaultLiveConfig = {
     headline: "방송 준비 중이에요!",
     message: "조금만 기다려주세요! ♡",
     soopBjId: CONFIG.SOOP_BJ_ID || DEFAULT_SOOP_BJ_ID,
-    stationUrl: CONFIG.SOOP_STATION_URL || `https://ch.sooplive.co.kr/${CONFIG.SOOP_BJ_ID || DEFAULT_SOOP_BJ_ID}`,
+    stationUrl: CONFIG.SOOP_STATION_URL || `https://ch.sooplive.com/${CONFIG.SOOP_BJ_ID || DEFAULT_SOOP_BJ_ID}`,
     previewUrl: ""
 };
 
@@ -153,8 +153,8 @@ let liveConfig = { ...defaultLiveConfig, ...storedLiveConfig };
 if (!String(liveConfig.soopBjId || "").trim()) {
     liveConfig.soopBjId = CONFIG.SOOP_BJ_ID || DEFAULT_SOOP_BJ_ID;
 }
-if (!liveConfig.stationUrl || liveConfig.stationUrl === "https://www.sooplive.co.kr/") {
-    liveConfig.stationUrl = `https://ch.sooplive.co.kr/${encodeURIComponent(liveConfig.soopBjId)}`;
+if (!liveConfig.stationUrl || liveConfig.stationUrl === "https://www.sooplive.co.kr/" || liveConfig.stationUrl === "https://ch.sooplive.co.kr/rariruro") {
+    liveConfig.stationUrl = `https://ch.sooplive.com/${encodeURIComponent(liveConfig.soopBjId)}`;
 }
 if (!storedLiveConfig?.manualModeLocked && !String(storedLiveConfig?.soopBjId || "").trim()) {
     liveConfig.mode = "auto";
@@ -1504,21 +1504,21 @@ function renderWeek() {
     const weekCalendar = document.getElementById("weekCalendar");
     const title = document.getElementById("weekTitle");
 
-    container.innerHTML = "";
-    weekCalendar.innerHTML = "";
+    if (container) container.innerHTML = "";
+    if (weekCalendar) weekCalendar.innerHTML = "";
 
     const monday = getMonday(currentWeek);
     const days = ["월요일", "화요일", "수요일", "목요일", "금요일", "토요일", "일요일"];
 
-    title.textContent = getWeekRangeLabel(monday);
+    if (title) title.textContent = getWeekRangeLabel(monday);
     updateTopCalendarTitle();
 
     for (let i = 0; i < 7; i++) {
         const date = new Date(monday);
         date.setDate(monday.getDate() + i);
 
-        container.appendChild(buildWeekDayCard(date, days[i]));
-        weekCalendar.appendChild(buildWeekDayCard(date, days[i]));
+        if (container) container.appendChild(buildWeekDayCard(date, days[i]));
+        if (weekCalendar) weekCalendar.appendChild(buildWeekDayCard(date, days[i]));
     }
 }
 
@@ -1597,8 +1597,8 @@ document.getElementById("todayJumpButton").addEventListener("click", () => {
     renderAllSchedules();
 });
 
-document.getElementById("previousWeek").addEventListener("click", () => shiftCurrentWeek(-7));
-document.getElementById("nextWeek").addEventListener("click", () => shiftCurrentWeek(7));
+document.getElementById("previousWeek")?.addEventListener("click", () => shiftCurrentWeek(-7));
+document.getElementById("nextWeek")?.addEventListener("click", () => shiftCurrentWeek(7));
 document.getElementById("prevMgmtWeek")?.addEventListener("click", () => shiftCurrentWeek(-7));
 document.getElementById("nextMgmtWeek")?.addEventListener("click", () => shiftCurrentWeek(7));
 
@@ -2118,7 +2118,7 @@ function applyLiveCardUI(statusKey, headline, message, subInfoText = "", liveMet
     subEl.textContent = subInfoText;
 
     const baseStationUrl = liveMeta.stationUrl || liveConfig.stationUrl ||
-        (liveConfig.soopBjId ? `https://ch.sooplive.co.kr/${encodeURIComponent(liveConfig.soopBjId)}` : "https://www.sooplive.co.kr/");
+        (liveConfig.soopBjId ? `https://ch.sooplive.com/${encodeURIComponent(liveConfig.soopBjId)}` : "https://www.sooplive.com/");
     const targetUrl = (statusKey === "live" && liveMeta.liveUrl) ? liveMeta.liveUrl : baseStationUrl;
     soopBtn.href = targetUrl;
     if (navSoop) navSoop.href = baseStationUrl;
@@ -2132,7 +2132,7 @@ function applyLiveCardUI(statusKey, headline, message, subInfoText = "", liveMet
             const resolvedPreview = liveConfig.previewUrl || liveMeta.thumbnailUrl || "assets/79121791738145771.png";
             if (previewImg) {
                 previewImg.dataset.fallbackUsed = "";
-                const withLiveBust = (resolvedPreview.includes("liveimg.sooplive.co.kr") && !resolvedPreview.includes("?"))
+                const withLiveBust = ((resolvedPreview.includes("liveimg.sooplive.com") || resolvedPreview.includes("liveimg.sooplive.co.kr")) && !resolvedPreview.includes("?"))
                     ? `${resolvedPreview}?t=${Math.floor(Date.now() / 30000)}`
                     : resolvedPreview;
                 previewImg.src = withLiveBust;
@@ -2156,7 +2156,7 @@ function normalizeClientThumbUrl(rawThumb, broadNo = "") {
     const thumb = typeof rawThumb === "string" ? rawThumb.trim() : "";
     if (thumb.startsWith("//")) return `https:${thumb}`;
     if (thumb.startsWith("http://") || thumb.startsWith("https://")) return thumb;
-    return broadNo ? `https://liveimg.sooplive.co.kr/m/${broadNo}` : "";
+    return broadNo ? `https://liveimg.sooplive.com/m/${broadNo}` : "";
 }
 
 async function checkSoopLiveStatus(bjId) {
@@ -2199,31 +2199,34 @@ async function checkSoopLiveStatus(bjId) {
     }
 
     if (!resolvedBjId) return null;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4000);
-    try {
-        const res = await fetch(`https://chapi.sooplive.co.kr/api/${encodeURIComponent(resolvedBjId)}/station`, {
-            signal: controller.signal
-        });
-        clearTimeout(timer);
-        if (!res.ok) return null;
-        const data = await res.json();
-        if (data && data.broad && data.broad.broad_no) {
-            return {
-                isLive: true,
-                broadNo: data.broad.broad_no,
-                title: data.broad.broad_title || "제리츄 방송 진행 중!",
-                thumbnailUrl: `https://liveimg.sooplive.co.kr/m/${data.broad.broad_no}`,
-                viewers: data.broad.current_sum_viewer || null,
-                bjId: resolvedBjId,
-                stationUrl: `https://ch.sooplive.co.kr/${encodeURIComponent(resolvedBjId)}`
-            };
+    for (const host of ["chapi.sooplive.com", "chapi.sooplive.co.kr"]) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
+        try {
+            const res = await fetch(`https://${host}/api/${encodeURIComponent(resolvedBjId)}/station`, {
+                signal: controller.signal
+            });
+            clearTimeout(timer);
+            if (!res.ok) continue;
+            const data = await res.json();
+            if (data && data.broad && data.broad.broad_no) {
+                return {
+                    isLive: true,
+                    broadNo: data.broad.broad_no,
+                    title: data.broad.broad_title || "제리츄 방송 진행 중!",
+                    thumbnailUrl: `https://liveimg.sooplive.com/m/${data.broad.broad_no}`,
+                    viewers: data.broad.current_sum_viewer || null,
+                    bjId: resolvedBjId,
+                    stationUrl: `https://ch.sooplive.com/${encodeURIComponent(resolvedBjId)}`,
+                    liveUrl: `https://play.sooplive.com/${encodeURIComponent(resolvedBjId)}/${encodeURIComponent(data.broad.broad_no)}`
+                };
+            }
+            return { isLive: false, bjId: resolvedBjId, stationUrl: `https://ch.sooplive.com/${encodeURIComponent(resolvedBjId)}` };
+        } catch {
+            clearTimeout(timer);
         }
-        return { isLive: false, bjId: resolvedBjId };
-    } catch {
-        clearTimeout(timer);
-        return null;
     }
+    return null;
 }
 
 async function refreshLiveStatus() {
@@ -2315,7 +2318,7 @@ document.getElementById("liveForm").addEventListener("submit", async (event) => 
         headline: document.getElementById("liveHeadlineInput").value.trim() || preset.headline,
         message: document.getElementById("liveMessageInput").value.trim() || preset.message,
         soopBjId: document.getElementById("liveSoopIdInput").value.trim() || DEFAULT_SOOP_BJ_ID,
-        stationUrl: document.getElementById("liveStationUrlInput").value.trim() || `https://ch.sooplive.co.kr/${DEFAULT_SOOP_BJ_ID}`,
+        stationUrl: document.getElementById("liveStationUrlInput").value.trim() || `https://ch.sooplive.com/${DEFAULT_SOOP_BJ_ID}`,
         previewUrl: document.getElementById("livePreviewUrlInput").value.trim()
     };
 
@@ -2412,13 +2415,23 @@ let pickedApplicationId = null;
 let randomRollTimer = null;
 
 const JEYBOT_CATEGORIES = ["제이봤", "사연/플리", "종겜츄", "콘텐츠츄", "무섭츄"];
+const SECRET_JEYBOT_CATEGORIES = new Set(["사연/플리", "무섭츄"]);
+
+function isSecretCategory(category) {
+    return SECRET_JEYBOT_CATEGORIES.has(String(category || ""));
+}
 
 function canViewApplication(app) {
-    if (!app || app.category !== "사연/플리") return true;
+    if (!app || !isSecretCategory(app.category)) return true;
     if (isOwner) return true;
     if (app.authorId && currentMember?.id && app.authorId === currentMember.id) return true;
-    const myNick = (currentMember?.nickname || soopUser?.nickname || "").trim().toLowerCase();
-    return Boolean(myNick) && (app.name || "").trim().toLowerCase() === myNick;
+    const postNick = (app.name || "").trim().toLowerCase();
+    const candidates = [
+        getMemberDisplayNickname(currentMember),
+        currentMember?.nickname,
+        soopUser?.nickname
+    ].map((v) => String(v || "").trim().toLowerCase()).filter(Boolean);
+    return Boolean(postNick) && candidates.includes(postNick);
 }
 
 function getVisibleApplications() {
@@ -2542,10 +2555,11 @@ function showPickedResult(app, isRolling = false) {
 }
 
 async function deleteApplicationItem(targetApp, fallbackIndex) {
-    const canDeleteSecret = targetApp?.category === "사연/플리" && (isOwner || canViewApplication(targetApp));
+    const isSecret = isSecretCategory(targetApp?.category);
+    const canDeleteSecret = isSecret && (isOwner || canViewApplication(targetApp));
     if (!isAdmin && !canDeleteSecret) return;
-    if (targetApp?.category === "사연/플리" && !isOwner && !canViewApplication(targetApp)) {
-        showToast("🔒 사연/플리 글은 작성자 본인과 운영자만 삭제할 수 있습니다.");
+    if (isSecret && !isOwner && !canViewApplication(targetApp)) {
+        showToast(`🔒 ${targetApp.category} 글은 작성자 본인과 운영자만 삭제할 수 있습니다.`);
         return;
     }
     if (!confirm("이 신청 내역을 삭제할까요?")) return;
@@ -2664,19 +2678,20 @@ function pickRandomApplication() {
 }
 
 function openJbPostDetailModal(app, originalIndex) {
+    const isSecret = isSecretCategory(app?.category);
     if (!canViewApplication(app)) {
-        showToast("🔒 사연/플리 글은 작성자 본인과 운영자만 확인할 수 있습니다.");
+        showToast(`🔒 ${app?.category || "비밀"} 글은 작성자 본인과 운영자만 확인할 수 있습니다.`);
         return;
     }
     activeJbPostDetailIdx = originalIndex;
     document.getElementById("jbPostDetailTitle").textContent = app.title || "(제목 없음)";
-    document.getElementById("jbPostDetailBoard").textContent = app.category === "사연/플리" ? "🔒 사연/플리" : (app.category || "제이봤");
+    document.getElementById("jbPostDetailBoard").textContent = isSecret ? `🔒 ${app.category}` : (app.category || "제이봤");
     document.getElementById("jbPostDetailAuthor").textContent = `작성자: ${app.name || "익명"}`;
     document.getElementById("jbPostDetailDate").textContent = app.date || "";
     document.getElementById("jbPostDetailBody").textContent = app.content || "";
     const delBtn = document.getElementById("jbPostDetailDeleteBtn");
     if (delBtn) {
-        delBtn.hidden = app.category === "사연/플리" ? (!isOwner && !canViewApplication(app)) : !isAdmin;
+        delBtn.hidden = isSecret ? (!isOwner && !canViewApplication(app)) : !isAdmin;
     }
     document.getElementById("jbPostDetailModal").hidden = false;
 }
@@ -2717,8 +2732,8 @@ function renderApplications() {
     if (filtered.length === 0) {
         const empty = document.createElement("div");
         empty.className = "empty-state";
-        if (applicationCategoryFilter === "사연/플리") {
-            empty.textContent = "🔒 사연/플리 글은 작성자 본인과 운영자만 볼 수 있어요. 작성된 글이 아직 없습니다.";
+        if (isSecretCategory(applicationCategoryFilter)) {
+            empty.textContent = `🔒 ${applicationCategoryFilter} 글은 작성자 본인과 운영자만 볼 수 있어요. 작성된 글이 아직 없습니다.`;
         } else {
             empty.textContent = applicationCategoryFilter === "all"
                 ? "아직 작성된 제이봤 글이 없습니다. 우측 상단 '✏️ 글쓰기' 버튼으로 첫 글을 남겨 보세요!"
@@ -2731,6 +2746,7 @@ function renderApplications() {
     filtered.forEach((app) => {
         const originalIndex = applications.indexOf(app);
         const appId = getAppIdentifier(app, originalIndex);
+        const isSecret = isSecretCategory(app.category);
 
         const row = document.createElement("div");
         row.className = "jb-post-row";
@@ -2740,7 +2756,7 @@ function renderApplications() {
 
         const catBadge = document.createElement("span");
         catBadge.className = "notice-pin-tag";
-        catBadge.textContent = app.category === "사연/플리" ? "🔒 사연/플리" : (app.category || "제이봤");
+        catBadge.textContent = isSecret ? `🔒 ${app.category}` : (app.category || "제이봤");
 
         const titleEl = document.createElement("span");
         titleEl.className = "jb-post-title";
@@ -2765,7 +2781,7 @@ function renderApplications() {
 
         row.append(authorEl, dateEl);
 
-        const canDeleteRow = app.category === "사연/플리" ? isOwner : isAdmin;
+        const canDeleteRow = isSecret ? isOwner : isAdmin;
         if (canDeleteRow) {
             const delBtn = document.createElement("button");
             delBtn.className = "delete-button small-btn";
