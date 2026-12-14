@@ -92,7 +92,7 @@
             <span>문의</span>
         </button>
 
-        <button id="soopAuthButton" class="soop-login-button" type="button" data-page="login" title="SOOP 로그인 페이지로 이동">
+        <button id="soopAuthButton" class="soop-login-button" type="button" title="SOOP 공식 통합 로그인 페이지로 이동">
             <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
                 <polyline points="10 17 15 12 10 7"/>
@@ -602,6 +602,7 @@
             <div id="pageSoopUserPanel" hidden>
                 <p id="pageSoopUserSummary" class="session-active-text"></p>
                 <div class="modal-buttons">
+                    <button id="pageSoopSwitchAccountBtn" class="primary-button" type="button">🔄 계정 전환</button>
                     <button id="pageSoopLogoutBtn" class="secondary-button" type="button">로그아웃</button>
                     <button id="pageSoopUnlinkBtn" class="delete-button" type="button">연동 해제 및 정보 삭제</button>
                 </div>
@@ -1039,6 +1040,7 @@
             <div class="modal-buttons">
                 <button id="soopPrivacyUserLinkBtn" class="text-button" type="button">개인정보 처리 안내</button>
                 <button id="closeSoopUserBtn" class="secondary-button" type="button">확인</button>
+                <button id="soopSwitchAccountBtn" class="primary-button" type="button">🔄 계정 전환</button>
                 <button id="soopLogoutBtn" class="secondary-button" type="button">로그아웃</button>
                 <button id="soopUnlinkBtn" class="delete-button" type="button">연동 해제 및 정보 삭제</button>
             </div>
