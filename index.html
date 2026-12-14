@@ -101,9 +101,11 @@
             <span id="soopAuthLabel">SOOP 로그인</span>
         </button>
 
-        <button id="adminAuthButton" class="admin-pill" type="button" title="회원 로그인 · 회원가입 및 관리자 지정">
-            <span id="adminAuthIcon" aria-hidden="true">👤</span>
-            <span id="adminAuthLabel">로그인 / 회원가입</span>
+        <button id="adminAuthButton" class="admin-pill profile-pill" type="button" title="내 SOOP 프로필 및 권한 확인" hidden>
+            <span class="profile-pill-avatar-wrap" aria-hidden="true">
+                <img id="profilePillAvatar" class="profile-pill-avatar" src="assets/jerrychu-character.png" alt="" onerror="this.src='assets/jerrychu-character.png'">
+            </span>
+            <span id="adminAuthLabel">프로필</span>
         </button>
     </div>
 </header>
@@ -219,7 +221,7 @@
                 <p>달력에서 제리츄의 월간·주간 방송 일정을 확인하고, 관리자 로그인 시 일정을 추가·수정·삭제할 수 있어요.</p>
             </div>
             <div class="page-heading-actions">
-                <button id="scheduleAdminLoginBtn" class="secondary-button visitor-only" type="button">🔒 관리자 로그인</button>
+                <button id="scheduleAdminLoginBtn" class="secondary-button visitor-only" type="button">💙 SOOP 로그인</button>
                 <button id="addScheduleButton" class="primary-button admin-only" type="button" hidden>＋ 일정 추가</button>
             </div>
         </div>
@@ -309,7 +311,7 @@
             <div id="applyGateIcon" class="login-gate-icon" aria-hidden="true">🔒</div>
             <h2 id="applyGateTitle">로그인 및 회원 승인 후 제이봤을 이용할 수 있어요</h2>
             <p id="applyGateDesc">회원가입 후 운영자가 일반회원으로 지정하면 제이봤에 글을 작성할 수 있어요 ♡</p>
-            <button id="applyGateLoginBtn" class="primary-button gate-login-btn" type="button">👤 로그인 / 회원가입</button>
+            <button id="applyGateLoginBtn" class="primary-button gate-login-btn" type="button">💙 SOOP 로그인하기</button>
         </section>
 
         <!-- 제이봤 글 목록 (기본 화면: 제목과 닉네임 한 줄 표시) -->
@@ -538,7 +540,7 @@
             <div id="fanartGateIcon" class="login-gate-icon" aria-hidden="true">🎨</div>
             <h2 id="fanartGateTitle">로그인 및 회원 승인 후 팬아트를 이용할 수 있어요</h2>
             <p id="fanartGateDesc">회원가입 후 운영자가 일반회원으로 지정하면 팬아트 감상, 좋아요, 업로드를 이용할 수 있어요 ♡</p>
-            <button id="fanartGateLoginBtn" class="primary-button gate-login-btn" type="button">👤 로그인 / 회원가입</button>
+            <button id="fanartGateLoginBtn" class="primary-button gate-login-btn" type="button">💙 SOOP 로그인하기</button>
         </section>
 
         <section id="fanartMemberArea" class="glass-card" hidden>
@@ -558,7 +560,7 @@
                 <p>제리츄의 새로운 소식과 방송 안내를 확인해 주세요.</p>
             </div>
             <div class="page-heading-actions">
-                <button id="noticeAdminLoginBtn" class="secondary-button visitor-only" type="button">🔒 관리자 로그인</button>
+                <button id="noticeAdminLoginBtn" class="secondary-button visitor-only" type="button">💙 SOOP 로그인</button>
                 <button id="addNoticeButton" class="primary-button admin-only" type="button" hidden>＋ 공지 작성</button>
             </div>
         </div>
@@ -664,7 +666,7 @@
             <p id="detailText" class="detail-text"></p>
         </div>
         <div class="modal-buttons">
-            <button id="detailAdminLoginTrigger" class="secondary-button" type="button">🔒 관리자 수정</button>
+            <button id="detailAdminLoginTrigger" class="secondary-button" type="button">💙 SOOP 로그인</button>
             <button id="closeDetailConfirm" class="primary-button" type="button">확인</button>
         </div>
     </div>
@@ -760,78 +762,52 @@
     </div>
 </div>
 
-<!-- ==================== 모달 6: 회원 로그인 · 회원가입 · 관리자 지정 ==================== -->
+<!-- ==================== 모달 6: 내 SOOP 프로필 및 운영자 권한 관리 ==================== -->
 <div id="adminModal" class="modal" hidden>
     <div class="modal-content glass-modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="adminModalTitle">
         <div class="card-title">
-            <h2 id="adminModalTitle">👤 로그인 / 회원가입</h2>
+            <h2 id="adminModalTitle">👤 내 SOOP 프로필</h2>
             <div class="card-actions">
                 <button id="openAdminPopupBtn" class="mini-pill-button" type="button" title="새 창으로 분리해 보조 모니터로 이동">↗ 새 창</button>
                 <button id="closeAdminModal" class="close-button" type="button" aria-label="닫기">✕</button>
             </div>
         </div>
 
-        <div id="connectionStatusBox" class="connection-box"></div>
-
-        <div id="authModalTabs" class="filter-pills auth-tabs">
-            <button id="authTabLoginBtn" class="filter-pill active" type="button">로그인</button>
-            <button id="authTabSignupBtn" class="filter-pill" type="button">회원가입</button>
-            <button id="authTabOwnerBtn" class="filter-pill" type="button">👑 운영자 인증</button>
+        <!-- 미로그인 안내 패널 -->
+        <div id="profileGuestPanel">
+            <div class="connection-box">
+                <strong>💙 SOOP 계정 로그인이 필요합니다</strong>
+                <div>이 팬페이지는 SOOP 공식 통합 로그인만 지원합니다.</div>
+            </div>
+            <div class="modal-buttons">
+                <button id="profileLoginStartBtn" class="primary-button" type="button">💙 SOOP 로그인하기 ↗</button>
+            </div>
         </div>
 
-        <!-- 일반/회원 로그인 폼 (SOOP 닉네임 + 비밀번호) -->
-        <form id="adminLoginForm">
-            <label for="authLoginNickname">SOOP 닉네임</label>
-            <input id="authLoginNickname" type="text" placeholder="SOOP 닉네임을 입력해 주세요" maxlength="30" autocomplete="username" required>
-
-            <label for="adminPassword">비밀번호</label>
-            <input id="adminPassword" type="password" placeholder="비밀번호를 입력해 주세요" autocomplete="current-password" required>
-
-            <div class="modal-buttons">
-                <button type="submit" class="primary-button">🔓 로그인</button>
-            </div>
-        </form>
-
-        <!-- 회원가입 폼 (SOOP 닉네임 + 비밀번호) -->
-        <form id="signupForm" hidden>
-            <label for="signupNickname">SOOP 닉네임</label>
-            <input id="signupNickname" type="text" placeholder="사용하실 SOOP 닉네임을 입력해 주세요" maxlength="30" required>
-
-            <label for="signupPassword">비밀번호 (6자 이상)</label>
-            <input id="signupPassword" type="password" placeholder="6자 이상 입력해 주세요" minlength="6" autocomplete="new-password" required>
-
-            <label for="signupPasswordConfirm">비밀번호 확인</label>
-            <input id="signupPasswordConfirm" type="password" placeholder="비밀번호를 한 번 더 입력해 주세요" minlength="6" autocomplete="new-password" required>
-
-            <div class="modal-buttons">
-                <button type="submit" class="primary-button">✨ 회원가입</button>
-            </div>
-        </form>
-
-        <!-- 로컬 모드 초기 운영자 인증 폼 (Supabase 미연결 시) -->
-        <form id="ownerPasscodeForm" hidden>
-            <label for="ownerPasscodeInput">운영자 인증 비밀번호</label>
-            <input id="ownerPasscodeInput" type="password" placeholder="supabase-config.js의 LOCAL_ADMIN_PASSCODE" autocomplete="current-password" required>
-            <p id="localAuthHint" class="auth-hint"></p>
-
-            <div class="modal-buttons">
-                <button type="submit" class="primary-button">👑 운영자 인증</button>
-            </div>
-        </form>
-
-        <!-- 로그인 완료 패널 -->
+        <!-- SOOP 로그인 완료 프로필 & 권한 패널 -->
         <div id="adminSessionPanel" class="admin-session-panel" hidden>
+            <div class="profile-hero-card">
+                <img id="profileCardAvatar" class="profile-hero-avatar" src="assets/jerrychu-character.png" alt="SOOP 프로필 이미지" onerror="this.src='assets/jerrychu-character.png'">
+                <div class="profile-hero-info">
+                    <div class="profile-hero-name-row">
+                        <strong id="profileCardNick">SOOP 회원</strong>
+                        <span id="profileCardRoleBadge" class="notice-pin-tag">⏳ 승인 대기</span>
+                    </div>
+                    <div id="profileCardId" class="profile-hero-id">SOOP ID: -</div>
+                </div>
+            </div>
+
             <p id="sessionUserInfo" class="session-active-text"></p>
 
-            <!-- 운영자 전용: 회원 권한 지정 패널 -->
+            <!-- 운영자 전용 (rariruro, ninhyuk2007): 회원 권한 지정 패널 -->
             <div id="memberRoleSection" class="member-role-section owner-only" hidden>
                 <div class="member-role-header">
                     <h3>👑 회원 권한 지정 (운영자 전용)</h3>
-                    <span class="role-hint">회원가입한 계정은 기본 '승인 대기'이며, 운영자가 일반회원 또는 관리자로 지정해야 기능을 이용할 수 있어요</span>
+                    <span class="role-hint">SOOP 로그인한 회원의 아이디(또는 닉네임)에 일반회원·관리자 권한을 주거나 해제할 수 있어요</span>
                 </div>
 
                 <div class="designate-row">
-                    <input id="designateNicknameInput" type="text" placeholder="권한을 줄 회원의 SOOP 닉네임" maxlength="30">
+                    <input id="designateNicknameInput" type="text" placeholder="SOOP 아이디 또는 닉네임" maxlength="40">
                     <select id="designateRoleSelect" aria-label="지정할 권한">
                         <option value="member">일반 회원</option>
                         <option value="admin">관리자</option>
@@ -844,8 +820,10 @@
             </div>
 
             <div class="modal-buttons">
-                <button id="syncRefreshBtn" class="secondary-button" type="button">↻ 데이터 새로고침</button>
-                <button id="adminLogoutBtn" class="delete-button" type="button">로그아웃</button>
+                <button id="syncRefreshBtn" class="secondary-button" type="button">↻ 새로고침</button>
+                <button id="profileSwitchSoopBtn" class="secondary-button" type="button">🔄 계정 전환</button>
+                <button id="adminLogoutBtn" class="secondary-button" type="button">로그아웃</button>
+                <button id="profileUnlinkBtn" class="delete-button" type="button">연동 해제</button>
             </div>
         </div>
     </div>
@@ -925,7 +903,7 @@
             <p id="inquiryGateDesc">회원가입 후 운영자가 일반회원으로 지정하면 운영진에게 문의를 보내실 수 있어요 ♡</p>
             <div class="modal-buttons">
                 <button id="closeInquiryGateBtn" class="secondary-button" type="button">닫기</button>
-                <button id="inquiryGoLoginBtn" class="primary-button" type="button">👤 로그인 / 회원가입</button>
+                <button id="inquiryGoLoginBtn" class="primary-button" type="button">💙 SOOP 로그인하기</button>
             </div>
         </div>
 

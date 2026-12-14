@@ -2090,6 +2090,77 @@ label {
     width: min(540px, 100%);
 }
 
+.profile-pill {
+    gap: 8px;
+    padding: 5px 13px 5px 6px;
+}
+
+.profile-pill-avatar-wrap {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    overflow: hidden;
+    flex-shrink: 0;
+    border: 1.5px solid rgba(255, 255, 255, 0.55);
+    background: rgba(255, 255, 255, 0.16);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.profile-pill-avatar {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.profile-hero-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(226, 200, 255, 0.28);
+}
+
+.profile-hero-avatar {
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+    border: 2px solid rgba(190, 232, 255, 0.65);
+    box-shadow: 0 0 16px rgba(178, 128, 255, 0.35);
+    background: rgba(255, 255, 255, 0.14);
+}
+
+.profile-hero-info {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.profile-hero-name-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.profile-hero-name-row strong {
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--white);
+}
+
+.profile-hero-id {
+    font-size: 12.5px;
+    color: #bde6ff;
+}
+
 .auth-tabs {
     margin-bottom: 16px;
 }

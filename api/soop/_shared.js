@@ -5,6 +5,11 @@
 
 const DEFAULT_API_BASE_URL = "https://openapi.sooplive.com";
 const DEFAULT_REDIRECT_URI = "https://jerrychu.vercel.app/";
+const OWNER_SOOP_IDS = new Set(["rariruro", "ninhyuk2007"]);
+
+function isOwnerSoopId(userId) {
+    return OWNER_SOOP_IDS.has(String(userId || "").trim().toLowerCase());
+}
 
 function getSoopServerSettings() {
     const apiBaseUrl = (process.env.SOOP_OPENAPI_BASE_URL || DEFAULT_API_BASE_URL).trim().replace(/\/+$/, "");
@@ -108,6 +113,8 @@ function normalizeUserProfile(raw) {
 module.exports = {
     DEFAULT_API_BASE_URL,
     DEFAULT_REDIRECT_URI,
+    OWNER_SOOP_IDS,
+    isOwnerSoopId,
     getSoopServerSettings,
     sendJson,
     handlePreflight,

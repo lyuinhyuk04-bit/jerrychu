@@ -3,7 +3,8 @@ const {
     sendJson,
     handlePreflight,
     readJsonBody,
-    normalizeUserProfile
+    normalizeUserProfile,
+    isOwnerSoopId
 } = require("./_shared");
 
 /**
@@ -119,6 +120,7 @@ module.exports = async function handler(req, res) {
         }
 
         const resolvedNickname = profile.nickname || profile.id || "SOOP 회원";
+        const isOwner = isOwnerSoopId(profile.id);
 
         // 방문자 access_token 및 client_secret은 브라우저에 노출하지 않음
         return sendJson(res, 200, {
@@ -126,7 +128,8 @@ module.exports = async function handler(req, res) {
             isLoggedIn: true,
             id: profile.id,
             nickname: resolvedNickname,
-            profile_image: profile.profile_image
+            profile_image: profile.profile_image,
+            isOwner
         });
     } catch (error) {
         console.error("[SOOP /api/soop/token] 서버 통신 예외:", error);
