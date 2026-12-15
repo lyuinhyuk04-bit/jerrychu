@@ -11,6 +11,7 @@ const FANART_LIKED_KEY = "jerrychu_fanart_liked";
 const LIVE_KEY = "jerrychu_live_status";
 const SOOP_ROLES_KEY = "jerrychu_soop_roles";
 const OWNER_VIEW_MODE_KEY = "jerrychu_owner_view_mode";
+const MIGRATION_BACKUP_KEY = "jerrychu_pending_migration_v1";
 const OWNER_SOOP_IDS = new Set(["rariruro", "ninhyuk2007"]);
 const OWNER_SOOP_NICKS = new Set(["제리츄", "kain2", "[츄앙]kain2"]);
 const popupParam = new URLSearchParams(window.location.search).get("popup");
@@ -180,6 +181,51 @@ function saveLocal(key, value) {
         localStorage.setItem(key, JSON.stringify(value));
     } catch (error) {
         console.error("로컬 저장 오류:", error);
+    }
+}
+
+function readRawLocalJson(key) {
+    try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : null;
+    } catch {
+        return null;
+    }
+}
+
+function capturePendingMigrationBackup() {
+    try {
+        if (localStorage.getItem(MIGRATION_BACKUP_KEY)) return;
+        const rawSchedules = readRawLocalJson(STORAGE_KEY);
+        const rawNotices = readRawLocalJson(NOTICE_KEY);
+        const rawApps = readRawLocalJson(APPLY_KEY);
+        const rawInquiries = readRawLocalJson(INQUIRY_KEY);
+        const rawFanarts = readRawLocalJson(FANART_KEY);
+        const rawLive = readRawLocalJson(LIVE_KEY);
+        const rawRoles = readRawLocalJson(SOOP_ROLES_KEY);
+
+        const hasAny = Boolean(
+            (rawSchedules && Object.keys(rawSchedules).length > 0) ||
+            (Array.isArray(rawNotices) && rawNotices.length > 0) ||
+            (Array.isArray(rawApps) && rawApps.length > 0) ||
+            (Array.isArray(rawInquiries) && rawInquiries.length > 0) ||
+            (Array.isArray(rawFanarts) && rawFanarts.length > 0) ||
+            (Array.isArray(rawRoles) && rawRoles.length > 0)
+        );
+        if (!hasAny) return;
+
+        localStorage.setItem(MIGRATION_BACKUP_KEY, JSON.stringify({
+            schedules: rawSchedules && typeof rawSchedules === "object" ? rawSchedules : {},
+            notices: Array.isArray(rawNotices) ? rawNotices : [],
+            applications: Array.isArray(rawApps) ? rawApps : [],
+            inquiries: Array.isArray(rawInquiries) ? rawInquiries : [],
+            fanarts: Array.isArray(rawFanarts) ? rawFanarts : [],
+            liveConfig: rawLive && typeof rawLive === "object" ? rawLive : null,
+            soopRoles: Array.isArray(rawRoles) ? rawRoles : [],
+            capturedAt: new Date().toISOString()
+        }));
+    } catch (error) {
+        console.warn("로컬 데이터 백업 스냅샷 생략:", error);
     }
 }
 
@@ -469,11 +515,11 @@ async function fetchSoopRolesFromSupabase() {
 }
 
 async function syncSoopRoleToSupabase(record) {
-    if (!isSupabaseConnected || !supabaseClient || !record) return;
+    if (!isSupabaseConnected || !supabaseClient || !record) return { ok: false };
     const roleKey = String(record.key || record.id || record.nickname || "").trim().toLowerCase();
-    if (!roleKey) return;
+    if (!roleKey) return { ok: false };
     try {
-        await supabaseClient.from("soop_roles").upsert({
+        const { error } = await supabaseClient.from("soop_roles").upsert({
             role_key: roleKey,
             soop_id: record.id || "",
             nickname: record.nickname || "",
@@ -485,8 +531,15 @@ async function syncSoopRoleToSupabase(record) {
             requested_at: record.requestedAt || null,
             updated_at: new Date().toISOString()
         }, { onConflict: "role_key" });
+        if (error) {
+            console.warn("SOOP 회원 상태 저장 오류:", error);
+            showToast("회원 승인 상태 서버 저장 중 오류가 발생했습니다.");
+            return { ok: false, error };
+        }
+        return { ok: true };
     } catch (error) {
         console.warn("SOOP 회원 상태 저장 오류:", error);
+        return { ok: false, error };
     }
 }
 
@@ -497,7 +550,11 @@ async function deleteSoopRoleFromSupabase(removedRecords = []) {
         .filter(Boolean);
     if (keys.length === 0) return;
     try {
-        await supabaseClient.from("soop_roles").delete().in("role_key", keys);
+        const { error } = await supabaseClient.from("soop_roles").delete().in("role_key", keys);
+        if (error) {
+            console.warn("SOOP 회원 삭제 동기화 오류:", error);
+            showToast("회원 삭제 서버 반영 중 오류가 발생했습니다.");
+        }
     } catch (error) {
         console.warn("SOOP 회원 삭제 동기화 오류:", error);
     }
@@ -514,34 +571,49 @@ async function fetchAllFromSupabase() {
             supabaseClient.from("fanarts").select("*").order("created_at", { ascending: false })
         ]);
 
-        if (!schedRes.error && Array.isArray(schedRes.data) && schedRes.data.length > 0) {
+        if (!schedRes.error && Array.isArray(schedRes.data)) {
             const mapped = {};
             schedRes.data.forEach((row) => {
                 mapped[row.date_key] = { type: row.type, text: row.text || "" };
             });
             schedules = mapped;
             saveLocal(STORAGE_KEY, schedules);
+        } else if (schedRes.error) {
+            console.warn("Supabase 일정 조회 오류:", schedRes.error);
         }
 
-        if (!noticeRes.error && Array.isArray(noticeRes.data) && noticeRes.data.length > 0) {
+        if (!noticeRes.error && Array.isArray(noticeRes.data)) {
             notices = normalizeNotices(noticeRes.data);
             saveLocal(NOTICE_KEY, notices);
+        } else if (noticeRes.error) {
+            console.warn("Supabase 공지 조회 오류:", noticeRes.error);
         }
 
         if (!liveRes.error && liveRes.data) {
+            const dbBjId = String(liveRes.data.soop_bj_id || "").trim();
+            const dbStation = String(liveRes.data.station_url || "").trim();
+            const resolvedBjId = (dbBjId && dbBjId.toLowerCase() !== "jerrychu")
+                ? dbBjId
+                : (CONFIG.SOOP_BJ_ID || DEFAULT_SOOP_BJ_ID);
+            const resolvedStation = (dbStation && dbStation !== "https://www.sooplive.co.kr/" && !dbStation.includes("/jerrychu"))
+                ? dbStation
+                : `https://ch.sooplive.com/${encodeURIComponent(resolvedBjId)}`;
+            const resolvedMode = (!dbBjId && liveRes.data.mode === "manual")
+                ? "auto"
+                : (liveRes.data.mode || "auto");
             liveConfig = {
-                mode: liveRes.data.mode || "manual",
+                mode: resolvedMode,
                 status: liveRes.data.status || "preparing",
                 headline: liveRes.data.headline || defaultLiveConfig.headline,
                 message: liveRes.data.message || defaultLiveConfig.message,
-                soopBjId: liveRes.data.soop_bj_id || CONFIG.SOOP_BJ_ID || "",
-                stationUrl: liveRes.data.station_url || CONFIG.SOOP_STATION_URL || "https://www.sooplive.co.kr/",
+                soopBjId: resolvedBjId,
+                stationUrl: resolvedStation,
                 previewUrl: liveRes.data.preview_url || ""
             };
             saveLocal(LIVE_KEY, liveConfig);
         }
 
-        if (!fanartRes.error && Array.isArray(fanartRes.data) && fanartRes.data.length > 0) {
+        if (!fanartRes.error && Array.isArray(fanartRes.data)) {
             fanarts = fanartRes.data.map((row) => ({
                 id: row.id,
                 author: row.author,
@@ -552,14 +624,14 @@ async function fetchAllFromSupabase() {
                 date: row.display_date || formatShortDate(new Date(row.created_at))
             }));
             saveLocal(FANART_KEY, fanarts);
+        } else if (fanartRes.error) {
+            console.warn("Supabase 팬아트 조회 오류:", fanartRes.error);
         }
 
         await fetchSoopRolesFromSupabase();
         syncAuthStateFromSoopUser();
 
-        if (isMemberLoggedIn()) {
-            await fetchApplicationsFromSupabase();
-        }
+        await fetchApplicationsFromSupabase();
         if (isAdmin) {
             await fetchInquiriesFromSupabase();
         }
@@ -584,12 +656,13 @@ async function fetchInquiriesFromSupabase() {
             content: row.content,
             date: new Date(row.created_at).toLocaleString("ko-KR")
         }));
+        saveLocal(INQUIRY_KEY, inquiries);
         renderInquiries();
     }
 }
 
 async function fetchApplicationsFromSupabase() {
-    if (!supabaseClient || !isMemberLoggedIn()) return;
+    if (!supabaseClient) return;
     const { data, error } = await supabaseClient
         .from("applications")
         .select("*")
@@ -605,7 +678,10 @@ async function fetchApplicationsFromSupabase() {
             authorId: row.author_soop_id || row.author_id || "",
             date: new Date(row.created_at).toLocaleString("ko-KR")
         }));
+        saveLocal(APPLY_KEY, applications);
         renderApplications();
+    } else if (error) {
+        console.warn("Supabase 제이봤 조회 오류:", error);
     }
 }
 
@@ -627,7 +703,7 @@ function subscribeSupabaseRealtime() {
                 await refreshLiveStatus();
             })
             .on("postgres_changes", { event: "*", schema: "public", table: "applications" }, async () => {
-                if (isMemberLoggedIn()) await fetchApplicationsFromSupabase();
+                await fetchApplicationsFromSupabase();
             })
             .on("postgres_changes", { event: "*", schema: "public", table: "inquiries" }, async () => {
                 if (isAdmin) await fetchInquiriesFromSupabase();
@@ -638,7 +714,7 @@ function subscribeSupabaseRealtime() {
             })
             .on("postgres_changes", { event: "*", schema: "public", table: "soop_roles" }, async () => {
                 await fetchSoopRolesFromSupabase();
-                if (isMemberLoggedIn()) await fetchApplicationsFromSupabase();
+                await fetchApplicationsFromSupabase();
                 if (isAdmin) await fetchInquiriesFromSupabase();
             })
             .subscribe();
@@ -692,21 +768,15 @@ function syncApplyPageVisibility() {
     const applyArea = document.getElementById("applyMemberArea");
     const writeBtn = document.getElementById("jbToggleWriteBtn");
 
-    if (applyGate) applyGate.hidden = approved;
-    if (!approved) {
-        if (applyBoard) applyBoard.hidden = true;
-        if (applyArea) applyArea.hidden = true;
-        if (writeBtn) writeBtn.hidden = true;
-        return;
-    }
-
     const isWrite = applyPageMode === "write";
     if (applyBoard) applyBoard.hidden = isWrite;
-    if (applyArea) applyArea.hidden = !isWrite;
+    if (applyArea) applyArea.hidden = !(isWrite && approved);
+    if (applyGate) applyGate.hidden = !(isWrite && !approved);
+
     if (writeBtn) {
         writeBtn.hidden = false;
         writeBtn.textContent = isWrite ? "← 목록으로" : "✏️ 글쓰기";
-        writeBtn.className = isWrite ? "secondary-button member-only" : "primary-button member-only";
+        writeBtn.className = isWrite ? "secondary-button" : "primary-button";
     }
 }
 
@@ -721,8 +791,8 @@ function updateMemberAccessUI() {
         descId: "applyGateDesc",
         btnId: "applyGateLoginBtn",
         defaultIcon: "🔒",
-        defaultTitle: "로그인 및 회원 승인 후 제이봤을 이용할 수 있어요",
-        defaultDesc: "회원가입 후 운영자가 일반회원으로 지정하면 제이봤에 글을 작성할 수 있어요 ♡",
+        defaultTitle: "로그인 및 회원 승인 후 제이봤에 글을 쓸 수 있어요",
+        defaultDesc: "SOOP 로그인 및 운영자 일반회원 승인 후 글을 작성할 수 있어요. 목록 읽기는 누구나 가능합니다 ♡",
         isPendingUser,
         nick
     });
@@ -733,8 +803,8 @@ function updateMemberAccessUI() {
         descId: "fanartGateDesc",
         btnId: "fanartGateLoginBtn",
         defaultIcon: "🎨",
-        defaultTitle: "로그인 및 회원 승인 후 팬아트를 이용할 수 있어요",
-        defaultDesc: "회원가입 후 운영자가 일반회원으로 지정하면 팬아트 감상, 좋아요, 업로드를 이용할 수 있어요 ♡",
+        defaultTitle: "로그인 및 회원 승인 후 팬아트를 올릴 수 있어요",
+        defaultDesc: "회원가입 후 운영자가 일반회원으로 지정하면 팬아트 업로드와 좋아요를 이용할 수 있어요 ♡",
         isPendingUser,
         nick
     });
@@ -753,15 +823,22 @@ function updateMemberAccessUI() {
 
     const fanartGate = document.getElementById("fanartLoginGate");
     const fanartArea = document.getElementById("fanartMemberArea");
-    if (fanartGate) fanartGate.hidden = approved;
-    if (fanartArea) fanartArea.hidden = !approved;
+    const fanartGuestBtn = document.getElementById("fanartGuestUploadBtn");
+    if (fanartGate) fanartGate.hidden = true;
+    if (fanartArea) fanartArea.hidden = false;
+    if (fanartGuestBtn) {
+        fanartGuestBtn.hidden = approved;
+        fanartGuestBtn.textContent = isPendingUser
+            ? "⏳ 승인 신청 (팬아트 올리기)"
+            : "💙 로그인 후 팬아트 올리기";
+    }
 
     document.querySelectorAll(".member-only").forEach((el) => {
         el.hidden = !approved;
     });
 
     syncApplyPageVisibility();
-    if (approved) renderApplications();
+    renderApplications();
 
     const inquiryGate = document.getElementById("inquiryLoginGate");
     const inquiryWrite = document.getElementById("inquiryWritePanel");
@@ -941,6 +1018,9 @@ function renderAuthModalView() {
 
     if (isOwner) {
         renderMemberRoleList();
+    }
+    if (isAdmin) {
+        updateMigrationSummaryUI();
     }
     renderApprovalModal();
 }
@@ -1319,6 +1399,7 @@ function saveProfileSubscriptionNick() {
         matched.subNick = subNick;
         matched.updatedAt = new Date().toISOString();
         saveLocal(SOOP_ROLES_KEY, rolesList);
+        syncSoopRoleToSupabase(matched);
     }
 
     applySoopUserUI();
@@ -1528,8 +1609,329 @@ document.getElementById("designateAdminBtn").addEventListener("click", () => {
     input.value = "";
 });
 
+function getMigrationSourceData() {
+    const backup = readRawLocalJson(MIGRATION_BACKUP_KEY);
+    if (backup && typeof backup === "object") {
+        const schedObj = backup.schedules && typeof backup.schedules === "object" ? backup.schedules : {};
+        const noticeArr = Array.isArray(backup.notices) ? backup.notices : [];
+        const appArr = Array.isArray(backup.applications) ? backup.applications : [];
+        const inqArr = Array.isArray(backup.inquiries) ? backup.inquiries : [];
+        const fanartArr = Array.isArray(backup.fanarts) ? backup.fanarts : [];
+        const roleArr = Array.isArray(backup.soopRoles) ? backup.soopRoles : [];
+        return {
+            sourceType: "backup",
+            schedules: schedObj,
+            notices: noticeArr,
+            applications: appArr,
+            inquiries: inqArr,
+            fanarts: fanartArr,
+            liveConfig: backup.liveConfig || null,
+            soopRoles: roleArr,
+            counts: {
+                schedules: Object.keys(schedObj).length,
+                notices: noticeArr.length,
+                applications: appArr.length,
+                fanarts: fanartArr.length,
+                inquiries: inqArr.length,
+                soopRoles: roleArr.length
+            }
+        };
+    }
+
+    const rawSched = readRawLocalJson(STORAGE_KEY) || {};
+    const rawNotices = readRawLocalJson(NOTICE_KEY) || [];
+    const rawApps = readRawLocalJson(APPLY_KEY) || [];
+    const rawInq = readRawLocalJson(INQUIRY_KEY) || [];
+    const rawFanarts = readRawLocalJson(FANART_KEY) || [];
+    const rawLive = readRawLocalJson(LIVE_KEY);
+    const rawRoles = readRawLocalJson(SOOP_ROLES_KEY) || [];
+
+    return {
+        sourceType: "live_local",
+        schedules: typeof rawSched === "object" ? rawSched : {},
+        notices: Array.isArray(rawNotices) ? rawNotices : [],
+        applications: Array.isArray(rawApps) ? rawApps : [],
+        inquiries: Array.isArray(rawInq) ? rawInq : [],
+        fanarts: Array.isArray(rawFanarts) ? rawFanarts : [],
+        liveConfig: rawLive && typeof rawLive === "object" ? rawLive : null,
+        soopRoles: Array.isArray(rawRoles) ? rawRoles : [],
+        counts: {
+            schedules: typeof rawSched === "object" ? Object.keys(rawSched).length : 0,
+            notices: Array.isArray(rawNotices) ? rawNotices.length : 0,
+            applications: Array.isArray(rawApps) ? rawApps.length : 0,
+            fanarts: Array.isArray(rawFanarts) ? rawFanarts.length : 0,
+            inquiries: Array.isArray(rawInq) ? rawInq.length : 0,
+            soopRoles: Array.isArray(rawRoles) ? rawRoles.length : 0
+        }
+    };
+}
+
+function updateMigrationSummaryUI() {
+    const summaryEl = document.getElementById("localMigrationSummary");
+    if (!summaryEl) return;
+
+    if (!isSupabaseConnected || !supabaseClient) {
+        summaryEl.innerHTML = "<strong>⚠️ Supabase 미연결</strong><div>supabase-config.js 연결이 필요합니다.</div>";
+        return;
+    }
+
+    const src = getMigrationSourceData();
+    const c = src.counts;
+    const total = c.schedules + c.notices + c.applications + c.fanarts + c.inquiries + c.soopRoles;
+    const dbSummary = `현재 공용 DB: 일정 ${Object.keys(schedules).length}건 · 공지 ${notices.length}건 · 제이봤 ${applications.length}건 · 팬아트 ${fanarts.length}건`;
+
+    if (total === 0) {
+        summaryEl.innerHTML = "";
+        const strong = document.createElement("strong");
+        strong.textContent = "✅ 미동기화 로컬 데이터가 없습니다";
+        const desc = document.createElement("div");
+        desc.textContent = dbSummary;
+        summaryEl.append(strong, desc);
+        return;
+    }
+
+    summaryEl.innerHTML = "";
+    const strong = document.createElement("strong");
+    strong.textContent = src.sourceType === "backup"
+        ? "📦 Supabase 연결 전 이 브라우저에 저장돼 있던 데이터 발견"
+        : "💾 현재 브라우저 로컬 캐시 데이터";
+    const desc = document.createElement("div");
+    desc.textContent = `일정 ${c.schedules}건 · 공지 ${c.notices}건 · 제이봤 ${c.applications}건 · 팬아트 ${c.fanarts}건 · 문의 ${c.inquiries}건 · 회원 ${c.soopRoles}건 (${dbSummary})`;
+    summaryEl.append(strong, desc);
+}
+
+async function uploadRecordsToSupabase({
+    schedObj = {},
+    noticeArr = [],
+    appArr = [],
+    fanartArr = [],
+    inquiryArr = [],
+    roleArr = []
+} = {}) {
+    if (!isSupabaseConnected || !supabaseClient || !isAdmin) {
+        showToast("관리자/운영자 로그인 및 Supabase 연결이 필요합니다.");
+        return null;
+    }
+
+    const stats = { schedules: 0, notices: 0, applications: 0, fanarts: 0, inquiries: 0, roles: 0, errors: 0 };
+
+    const schedRows = Object.entries(schedObj)
+        .filter(([k, v]) => k && v && ["broadcast", "rest", "none"].includes(v.type))
+        .map(([date_key, v]) => ({
+            date_key,
+            type: v.type,
+            text: String(v.text || ""),
+            updated_at: new Date().toISOString()
+        }));
+    if (schedRows.length > 0) {
+        const { error } = await supabaseClient.from("schedules").upsert(schedRows, { onConflict: "date_key" });
+        if (error) {
+            console.error("일정 업로드 오류:", error);
+            stats.errors += 1;
+        } else {
+            stats.schedules = schedRows.length;
+        }
+    }
+
+    if (noticeArr.length > 0) {
+        const { data: existingNotices } = await supabaseClient.from("notices").select("title, display_date");
+        const noticeKeys = new Set((existingNotices || []).map((n) => `${n.title}__${n.display_date}`));
+        const toInsert = normalizeNotices(noticeArr)
+            .filter((n) => !noticeKeys.has(`${n.title}__${n.date}`))
+            .map((n) => ({
+                title: n.title,
+                display_date: n.date,
+                content: n.content,
+                is_pinned: Boolean(n.isPinned),
+                created_at: n.createdAt || new Date().toISOString()
+            }));
+        if (toInsert.length > 0) {
+            const { error } = await supabaseClient.from("notices").insert(toInsert);
+            if (error) {
+                console.error("공지 업로드 오류:", error);
+                stats.errors += 1;
+            } else {
+                stats.notices = toInsert.length;
+            }
+        }
+    }
+
+    if (appArr.length > 0) {
+        const { data: existingApps } = await supabaseClient.from("applications").select("name, category, title, content");
+        const appKeys = new Set((existingApps || []).map((a) => `${a.name}__${a.category}__${a.title}__${a.content}`));
+        const toInsert = appArr
+            .filter((a) => a && a.title && !appKeys.has(`${a.name || ""}__${a.category || "제이봤"}__${a.title}__${a.content || ""}`))
+            .map((a) => ({
+                name: a.name || "회원",
+                category: a.category || "제이봤",
+                title: a.title,
+                content: a.content || "",
+                author_soop_id: a.authorId || ""
+            }));
+        if (toInsert.length > 0) {
+            const { error } = await supabaseClient.from("applications").insert(toInsert);
+            if (error) {
+                console.error("제이봤 업로드 오류:", error);
+                stats.errors += 1;
+            } else {
+                stats.applications = toInsert.length;
+            }
+        }
+    }
+
+    if (fanartArr.length > 0) {
+        const { data: existingFanarts } = await supabaseClient.from("fanarts").select("author, title, image_url");
+        const fanartKeys = new Set((existingFanarts || []).map((f) => `${f.author}__${f.title}__${f.image_url}`));
+        const toInsert = fanartArr
+            .filter((f) => f && f.title && f.imageUrl && !fanartKeys.has(`${f.author || ""}__${f.title}__${f.imageUrl}`))
+            .map((f) => ({
+                author: f.author || "팬",
+                title: f.title,
+                image_url: f.imageUrl,
+                note: f.note || "",
+                display_date: f.date || formatShortDate(today),
+                likes: Number(f.likes) || 0
+            }));
+        if (toInsert.length > 0) {
+            const { error } = await supabaseClient.from("fanarts").insert(toInsert);
+            if (error) {
+                console.error("팬아트 업로드 오류:", error);
+                stats.errors += 1;
+            } else {
+                stats.fanarts = toInsert.length;
+            }
+        }
+    }
+
+    if (inquiryArr.length > 0) {
+        const { data: existingInq } = await supabaseClient.from("inquiries").select("name, title, content");
+        const inqKeys = new Set((existingInq || []).map((q) => `${q.name}__${q.title}__${q.content}`));
+        const toInsert = inquiryArr
+            .filter((q) => q && q.title && !inqKeys.has(`${q.name || ""}__${q.title}__${q.content || ""}`))
+            .map((q) => ({
+                name: q.name || "회원",
+                contact: q.contact || "",
+                title: q.title,
+                content: q.content || ""
+            }));
+        if (toInsert.length > 0) {
+            const { error } = await supabaseClient.from("inquiries").insert(toInsert);
+            if (error) {
+                console.error("문의 업로드 오류:", error);
+                stats.errors += 1;
+            } else {
+                stats.inquiries = toInsert.length;
+            }
+        }
+    }
+
+    if (roleArr.length > 0) {
+        const roleRows = roleArr
+            .filter((r) => r && (r.key || r.id || r.nickname) && !isOwnerSoopAccount(r) && !isOwnerSoopId(r.key))
+            .map((r) => ({
+                role_key: String(r.key || r.id || r.nickname).trim().toLowerCase(),
+                soop_id: r.id || "",
+                nickname: r.nickname || "",
+                sub_nick: r.subNick || "",
+                is_subscribed_rariruro: Boolean(r.isSubscribedRariruro),
+                profile_image: r.profileImage || "",
+                role: ["pending", "member", "admin"].includes(r.role) ? r.role : "pending",
+                request_message: r.requestMessage || "",
+                requested_at: r.requestedAt || null,
+                updated_at: new Date().toISOString()
+            }));
+        if (roleRows.length > 0) {
+            const { error } = await supabaseClient.from("soop_roles").upsert(roleRows, { onConflict: "role_key" });
+            if (error) {
+                console.error("회원 권한 업로드 오류:", error);
+                stats.errors += 1;
+            } else {
+                stats.roles = roleRows.length;
+            }
+        }
+    }
+
+    return stats;
+}
+
+async function migrateLocalDataToSupabase() {
+    if (!isAdmin || !isSupabaseConnected || !supabaseClient) {
+        showToast("관리자 로그인 및 Supabase 연결이 필요합니다.");
+        return;
+    }
+    const src = getMigrationSourceData();
+    const c = src.counts;
+    const total = c.schedules + c.notices + c.applications + c.fanarts + c.inquiries + c.soopRoles;
+    if (total === 0) {
+        showToast("업로드할 브라우저 로컬 데이터가 없습니다.");
+        updateMigrationSummaryUI();
+        return;
+    }
+
+    const ok = confirm(
+        `이 브라우저 데이터를 Supabase 공용 DB로 업로드할까요?\n` +
+        `(일정 ${c.schedules}건 · 공지 ${c.notices}건 · 제이봤 ${c.applications}건 · 팬아트 ${c.fanarts}건 · 문의 ${c.inquiries}건 · 회원 ${c.soopRoles}건)\n` +
+        `이미 DB에 있는 항목은 중복 생성되지 않습니다.`
+    );
+    if (!ok) return;
+
+    const stats = await uploadRecordsToSupabase({
+        schedObj: src.schedules,
+        noticeArr: src.notices,
+        appArr: src.applications,
+        fanartArr: src.fanarts,
+        inquiryArr: src.inquiries,
+        roleArr: src.soopRoles
+    });
+    if (!stats) return;
+
+    if (stats.errors === 0) {
+        localStorage.removeItem(MIGRATION_BACKUP_KEY);
+    }
+
+    await fetchAllFromSupabase();
+    renderAllSchedules();
+    renderNotices();
+    renderFanarts();
+    renderApplications();
+    renderInquiries();
+    updateMigrationSummaryUI();
+
+    showToast(
+        stats.errors > 0
+            ? "일부 항목 업로드 중 오류가 발생했습니다. Console(F12)을 확인해 주세요."
+            : `업로드 완료! (일정 ${stats.schedules} · 공지 ${stats.notices} · 제이봤 ${stats.applications} · 팬아트 ${stats.fanarts} · 문의 ${stats.inquiries} · 회원 ${stats.roles})`
+    );
+}
+
+async function seedDefaultDataToSupabase() {
+    if (!isAdmin || !isSupabaseConnected || !supabaseClient) {
+        showToast("관리자 로그인 및 Supabase 연결이 필요합니다.");
+        return;
+    }
+    const ok = confirm("기본 샘플 일정(11~12월), 기본 공지 3건, 기본 팬아트 2건을 Supabase DB에 채울까요?\n(이미 있는 항목은 중복 추가되지 않아요.)");
+    if (!ok) return;
+
+    const stats = await uploadRecordsToSupabase({
+        schedObj: defaultSchedules,
+        noticeArr: defaultNotices,
+        fanartArr: defaultFanarts
+    });
+    if (!stats) return;
+
+    await fetchAllFromSupabase();
+    renderAllSchedules();
+    renderNotices();
+    renderFanarts();
+    updateMigrationSummaryUI();
+
+    showToast(`기본 샘플 반영 완료! (일정 ${stats.schedules}건 · 공지 ${stats.notices}건 · 팬아트 ${stats.fanarts}건)`);
+}
+
 document.getElementById("adminLogoutBtn").addEventListener("click", logoutAdmin);
 document.getElementById("syncRefreshBtn").addEventListener("click", refreshAllData);
+document.getElementById("migrateLocalToSupabaseBtn")?.addEventListener("click", migrateLocalDataToSupabase);
+document.getElementById("seedDefaultToSupabaseBtn")?.addEventListener("click", seedDefaultDataToSupabase);
 
 /* ==============================
    6. 월간 & 주간 일정표 렌더링
@@ -1941,11 +2343,16 @@ function renderScheduleManagement() {
             delBtn.textContent = "삭제";
             delBtn.addEventListener("click", async () => {
                 if (!confirm(`${key} 일정을 삭제할까요?`)) return;
+                if (isSupabaseConnected && supabaseClient) {
+                    const { error } = await supabaseClient.from("schedules").delete().eq("date_key", key);
+                    if (error) {
+                        console.error("Supabase 일정 삭제 오류:", error);
+                        showToast("서버 일정 삭제 중 오류가 발생했습니다.");
+                        return;
+                    }
+                }
                 delete schedules[key];
                 saveLocal(STORAGE_KEY, schedules);
-                if (isSupabaseConnected && supabaseClient) {
-                    await supabaseClient.from("schedules").delete().eq("date_key", key);
-                }
                 renderAllSchedules();
                 showToast("일정이 삭제되었습니다.");
             });
@@ -2153,18 +2560,23 @@ document.getElementById("noticeForm").addEventListener("submit", async (event) =
     if (!title || !date || !content) return;
 
     if (editingNoticeId !== null) {
+        if (isSupabaseConnected && supabaseClient) {
+            const { error } = await supabaseClient
+                .from("notices")
+                .update({ title, display_date: date, content, is_pinned: isPinned })
+                .eq("id", editingNoticeId);
+            if (error) {
+                console.error("Supabase 공지 수정 오류:", error);
+                showToast("서버 공지 수정 중 오류가 발생했습니다.");
+                return;
+            }
+        }
         const target = notices.find((n) => n.id === editingNoticeId);
         if (target) {
             target.title = title;
             target.date = date;
             target.content = content;
             target.isPinned = isPinned;
-        }
-        if (isSupabaseConnected && supabaseClient) {
-            await supabaseClient
-                .from("notices")
-                .update({ title, display_date: date, content, is_pinned: isPinned })
-                .eq("id", editingNoticeId);
         }
     } else {
         const createdAt = new Date().toISOString();
@@ -2175,7 +2587,12 @@ document.getElementById("noticeForm").addEventListener("submit", async (event) =
                 .insert({ title, display_date: date, content, is_pinned: isPinned, created_at: createdAt })
                 .select()
                 .single();
-            if (!error && data) newId = data.id;
+            if (error) {
+                console.error("Supabase 공지 저장 오류:", error);
+                showToast("서버 공지 저장 중 오류가 발생했습니다.");
+                return;
+            }
+            if (data) newId = data.id;
         }
         notices.unshift({ id: newId, title, date, content, isPinned, createdAt });
     }
@@ -2190,12 +2607,17 @@ async function deleteNotice(id) {
     if (!isAdmin) return;
     if (!confirm("이 공지사항을 삭제할까요?")) return;
 
+    if (isSupabaseConnected && supabaseClient) {
+        const { error } = await supabaseClient.from("notices").delete().eq("id", id);
+        if (error) {
+            console.error("Supabase 공지 삭제 오류:", error);
+            showToast("서버 공지 삭제 중 오류가 발생했습니다.");
+            return;
+        }
+    }
+
     notices = notices.filter((n) => n.id !== id);
     saveLocal(NOTICE_KEY, notices);
-
-    if (isSupabaseConnected && supabaseClient) {
-        await supabaseClient.from("notices").delete().eq("id", id);
-    }
 
     renderNotices();
     showToast("공지사항이 삭제되었습니다.");
@@ -2701,7 +3123,12 @@ async function deleteApplicationItem(targetApp, fallbackIndex) {
 
     const targetId = getAppIdentifier(targetApp, fallbackIndex);
     if (isSupabaseConnected && supabaseClient && targetApp.id) {
-        await supabaseClient.from("applications").delete().eq("id", targetApp.id);
+        const { error } = await supabaseClient.from("applications").delete().eq("id", targetApp.id);
+        if (error) {
+            console.error("Supabase 제이봤 삭제 오류:", error);
+            showToast("서버 게시글 삭제 중 오류가 발생했습니다.");
+            return;
+        }
     }
 
     const idx = applications.findIndex((item, i) => getAppIdentifier(item, i) === targetId);
@@ -2859,8 +3286,6 @@ function renderApplications() {
     updateApplicationCategoryButtons();
     updateResetDrawnButton();
     container.innerHTML = "";
-
-    if (!isMemberLoggedIn()) return;
 
     const filtered = getFilteredApplications();
 
@@ -3697,7 +4122,12 @@ function renderInquiries() {
         delBtn.addEventListener("click", async () => {
             if (!confirm("이 문의 내역을 삭제할까요?")) return;
             if (isSupabaseConnected && supabaseClient && inq.id) {
-                await supabaseClient.from("inquiries").delete().eq("id", inq.id);
+                const { error } = await supabaseClient.from("inquiries").delete().eq("id", inq.id);
+                if (error) {
+                    console.error("Supabase 문의 삭제 오류:", error);
+                    showToast("서버 문의 삭제 중 오류가 발생했습니다.");
+                    return;
+                }
             }
             inquiries.splice(index, 1);
             saveLocal(INQUIRY_KEY, inquiries);
@@ -3810,7 +4240,9 @@ function toggleFanartLike(fanart) {
     saveLocal(FANART_KEY, fanarts);
 
     if (isSupabaseConnected && supabaseClient && typeof id === "number") {
-        supabaseClient.from("fanarts").update({ likes: fanart.likes }).eq("id", id).then(() => {});
+        supabaseClient.from("fanarts").update({ likes: fanart.likes }).eq("id", id).then(({ error }) => {
+            if (error) console.warn("Supabase 팬아트 좋아요 오류:", error);
+        });
     }
 
     renderFanarts();
@@ -3832,7 +4264,12 @@ async function deleteFanartItem(fanart) {
     if (!confirm("이 팬아트를 삭제할까요?")) return;
 
     if (isSupabaseConnected && supabaseClient && typeof fanart.id === "number") {
-        await supabaseClient.from("fanarts").delete().eq("id", fanart.id);
+        const { error } = await supabaseClient.from("fanarts").delete().eq("id", fanart.id);
+        if (error) {
+            console.error("Supabase 팬아트 삭제 오류:", error);
+            showToast("서버 팬아트 삭제 중 오류가 발생했습니다.");
+            return;
+        }
     }
 
     fanarts = fanarts.filter((item) => item.id !== fanart.id);
@@ -4677,6 +5114,7 @@ if (popupParam === "admin") {
 }
 
 (async function bootstrapApp() {
+    capturePendingMigrationBackup();
     await loadSoopServerConfig();
     await handleSoopOAuthCallback();
     await refreshCachedSoopUserIfNeeded();

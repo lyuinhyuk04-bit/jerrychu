@@ -145,9 +145,17 @@ ALTER TABLE public.broadcast_status
     ADD COLUMN IF NOT EXISTS preview_url TEXT NOT NULL DEFAULT '';
 
 -- 초기 방송 현황 행이 없을 때만 기본값 삽입 (기존 행 보존)
-INSERT INTO public.broadcast_status (id, mode, status, headline, message)
-VALUES (1, 'manual', 'preparing', '방송 준비 중이에요!', '조금만 기다려주세요! ♡')
+INSERT INTO public.broadcast_status (id, mode, status, headline, message, soop_bj_id, station_url)
+VALUES (1, 'auto', 'preparing', '방송 준비 중이에요!', '조금만 기다려주세요! ♡', 'rariruro', 'https://ch.sooplive.com/rariruro')
 ON CONFLICT (id) DO NOTHING;
+
+-- 예전 기본 시드 행(soop_bj_id 비어있음)이 그대로인 경우 rariruro 자동 감지로 안전 보정
+UPDATE public.broadcast_status
+SET mode = 'auto',
+    soop_bj_id = 'rariruro',
+    station_url = 'https://ch.sooplive.com/rariruro'
+WHERE id = 1
+  AND COALESCE(soop_bj_id, '') = '';
 
 -- ============================================================
 -- Row Level Security (RLS) 활성화 및 권한 정책 (관리자 지정 기반)
@@ -275,3 +283,24 @@ ALTER TABLE public.soop_roles ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "SOOP roles public sync" ON public.soop_roles;
 CREATE POLICY "SOOP roles public sync" ON public.soop_roles
     FOR ALL USING (true) WITH CHECK (true);
+
+-- 8. 실시간 동기화(Realtime) Publication 자동 등록 (여러 방문자 화면 즉시 갱신)
+DO $$
+DECLARE
+    tbl TEXT;
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
+        FOREACH tbl IN ARRAY ARRAY['schedules', 'notices', 'broadcast_status', 'applications', 'inquiries', 'fanarts', 'soop_roles']
+        LOOP
+            IF NOT EXISTS (
+                SELECT 1
+                FROM pg_publication_tables
+                WHERE pubname = 'supabase_realtime'
+                  AND schemaname = 'public'
+                  AND tablename = tbl
+            ) THEN
+                EXECUTE format('ALTER PUBLICATION supabase_realtime ADD TABLE public.%I', tbl);
+            END IF;
+        END LOOP;
+    END IF;
+END $$;
