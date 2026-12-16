@@ -10,6 +10,7 @@ const FANART_KEY = "jerrychu_fanarts";
 const FANART_LIKED_KEY = "jerrychu_fanart_liked";
 const LIVE_KEY = "jerrychu_live_status";
 const SOOP_ROLES_KEY = "jerrychu_soop_roles";
+const COMMENT_KEY = "jerrychu_comments";
 const OWNER_VIEW_MODE_KEY = "jerrychu_owner_view_mode";
 const MIGRATION_BACKUP_KEY = "jerrychu_pending_migration_v1";
 const OWNER_SOOP_IDS = new Set(["rariruro", "ninhyuk2007"]);
@@ -149,6 +150,7 @@ let applications = loadData(APPLY_KEY, []);
 let inquiries = loadData(INQUIRY_KEY, []);
 let fanarts = loadData(FANART_KEY, defaultFanarts);
 let likedFanartIds = new Set(loadData(FANART_LIKED_KEY, []));
+let commentsMap = loadData(COMMENT_KEY, {});
 const storedLiveConfig = loadData(LIVE_KEY, {});
 let liveConfig = { ...defaultLiveConfig, ...storedLiveConfig };
 const rawSavedBjId = String(liveConfig.soopBjId || "").trim().toLowerCase();
@@ -617,6 +619,8 @@ async function fetchAllFromSupabase() {
             fanarts = fanartRes.data.map((row) => ({
                 id: row.id,
                 author: row.author,
+                authorId: row.author_soop_id || "",
+                authorProfileImage: row.author_profile_image || "",
                 title: row.title,
                 imageUrl: row.image_url,
                 note: row.note || "",
@@ -632,6 +636,7 @@ async function fetchAllFromSupabase() {
         syncAuthStateFromSoopUser();
 
         await fetchApplicationsFromSupabase();
+        await fetchAllCommentsFromSupabase();
         if (isAdmin) {
             await fetchInquiriesFromSupabase();
         }
@@ -675,7 +680,9 @@ async function fetchApplicationsFromSupabase() {
             category: row.category || "제이봤",
             title: row.title,
             content: row.content,
+            contentHtml: row.content_html || "",
             authorId: row.author_soop_id || row.author_id || "",
+            authorProfileImage: row.author_profile_image || "",
             date: new Date(row.created_at).toLocaleString("ko-KR")
         }));
         saveLocal(APPLY_KEY, applications);
@@ -711,6 +718,12 @@ function subscribeSupabaseRealtime() {
             .on("postgres_changes", { event: "*", schema: "public", table: "fanarts" }, async () => {
                 await fetchAllFromSupabase();
                 renderFanarts();
+            })
+            .on("postgres_changes", { event: "*", schema: "public", table: "comments" }, async () => {
+                await fetchAllCommentsFromSupabase();
+                renderApplications();
+                renderFanarts();
+                refreshOpenDetailComments();
             })
             .on("postgres_changes", { event: "*", schema: "public", table: "soop_roles" }, async () => {
                 await fetchSoopRolesFromSupabase();
@@ -3239,27 +3252,579 @@ function pickRandomApplication() {
     }, 75);
 }
 
-function openJbPostDetailModal(app, originalIndex) {
+/* ==============================
+   13-1. SOOP 작성자 아바타 & 통합 댓글 시스템
+============================== */
+
+function resolveAuthorAvatar(authorId, authorName, savedAvatar = "") {
+    const direct = normalizeClientThumbUrl(savedAvatar || "");
+    if (direct) return direct;
+
+    const normId = String(authorId || "").trim().toLowerCase();
+    const normNick = String(authorName || "").trim().toLowerCase();
+
+    if (soopUser) {
+        const myId = String(soopUser.id || "").trim().toLowerCase();
+        const myNick = String(soopUser.nickname || "").trim().toLowerCase();
+        const mySub = String(soopUser.subNick || "").trim().toLowerCase();
+        if ((normId && myId && normId === myId) || (normNick && (normNick === myNick || normNick === mySub))) {
+            const myImg = normalizeClientThumbUrl(soopUser.profileImage || soopUser.profile_img || "");
+            if (myImg) return myImg;
+        }
+    }
+
+    const matchedRole = findStoredRoleRecord(getStoredSoopRoles(), normId, normNick);
+    if (matchedRole?.profileImage) {
+        return normalizeClientThumbUrl(matchedRole.profileImage);
+    }
+    return "";
+}
+
+function createSoopAvatarFallbackEl(nickname, size = "sm") {
+    const span = document.createElement("span");
+    span.className = `soop-avatar-fallback soop-avatar-${size}`;
+    const clean = String(nickname || "S").trim();
+    span.textContent = clean ? Array.from(clean)[0].toUpperCase() : "S";
+    span.setAttribute("aria-hidden", "true");
+    return span;
+}
+
+function createSoopAvatarElement({ imageUrl = "", nickname = "", size = "sm" } = {}) {
+    const normalized = normalizeClientThumbUrl(imageUrl || "");
+    if (!normalized) {
+        return createSoopAvatarFallbackEl(nickname, size);
+    }
+    const img = document.createElement("img");
+    img.className = `soop-avatar soop-avatar-${size}`;
+    img.src = normalized;
+    img.alt = "";
+    img.loading = "lazy";
+    img.referrerPolicy = "no-referrer";
+    img.addEventListener("error", () => {
+        const fallback = createSoopAvatarFallbackEl(nickname, size);
+        if (img.parentNode) {
+            img.parentNode.replaceChild(fallback, img);
+        }
+    });
+    return img;
+}
+
+function mountAuthorAvatar(containerId, { imageUrl = "", nickname = "", size = "sm" } = {}) {
+    const mount = document.getElementById(containerId);
+    if (!mount) return;
+    mount.innerHTML = "";
+    mount.appendChild(createSoopAvatarElement({ imageUrl, nickname, size }));
+}
+
+function getCommentTargetKey(boardType, postId) {
+    return `${boardType}:${String(postId ?? "")}`;
+}
+
+function getCommentsForPost(boardType, postId) {
+    const key = getCommentTargetKey(boardType, postId);
+    const list = commentsMap[key];
+    return Array.isArray(list) ? list : [];
+}
+
+function getCommentCount(boardType, postId) {
+    return getCommentsForPost(boardType, postId).length;
+}
+
+function formatCommentTime(isoOrText) {
+    if (!isoOrText) return "";
+    const d = new Date(isoOrText);
+    if (Number.isNaN(d.getTime())) return String(isoOrText);
+    return d.toLocaleString("ko-KR", {
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit"
+    });
+}
+
+function mapSupabaseCommentRow(row) {
+    return {
+        id: row.id,
+        boardType: row.board_type,
+        postId: row.post_id,
+        authorId: row.author_id || "",
+        authorNick: row.author_nick || "SOOP 회원",
+        authorProfileImage: row.author_profile_image || "",
+        content: row.content || "",
+        createdAt: row.created_at || new Date().toISOString(),
+        updatedAt: row.updated_at || row.created_at || new Date().toISOString()
+    };
+}
+
+async function fetchAllCommentsFromSupabase() {
+    if (!supabaseClient) return;
+    try {
+        const { data, error } = await supabaseClient
+            .from("comments")
+            .select("*")
+            .order("created_at", { ascending: true });
+        if (error) {
+            if (!String(error.message || "").includes("does not exist")) {
+                console.warn("Supabase 댓글 조회 오류:", error);
+            }
+            return;
+        }
+        if (Array.isArray(data)) {
+            const grouped = {};
+            data.forEach((row) => {
+                const mapped = mapSupabaseCommentRow(row);
+                const key = getCommentTargetKey(mapped.boardType, mapped.postId);
+                if (!grouped[key]) grouped[key] = [];
+                grouped[key].push(mapped);
+            });
+            commentsMap = grouped;
+            saveLocal(COMMENT_KEY, commentsMap);
+        }
+    } catch (error) {
+        console.warn("댓글 동기화 생략:", error);
+    }
+}
+
+async function fetchCommentsForPost(boardType, postId) {
+    if (!supabaseClient || !postId) return;
+    try {
+        const { data, error } = await supabaseClient
+            .from("comments")
+            .select("*")
+            .eq("board_type", boardType)
+            .eq("post_id", postId)
+            .order("created_at", { ascending: true });
+        if (error) {
+            console.warn("게시글 댓글 조회 오류:", error);
+            return;
+        }
+        if (Array.isArray(data)) {
+            commentsMap[getCommentTargetKey(boardType, postId)] = data.map(mapSupabaseCommentRow);
+            saveLocal(COMMENT_KEY, commentsMap);
+        }
+    } catch (error) {
+        console.warn("게시글 댓글 조회 예외:", error);
+    }
+}
+
+function getCurrentCommentUser() {
+    if (!soopUser || (!soopUser.id && !soopUser.nickname)) return null;
+    const nick = getMemberDisplayNickname(currentMember) || getMemberDisplayNickname(soopUser) || soopUser.nickname || soopUser.id || "SOOP 회원";
+    return {
+        id: String(currentMember?.id || soopUser.id || "").trim(),
+        nickname: String(nick).trim(),
+        profileImage: normalizeClientThumbUrl(currentMember?.profileImage || soopUser.profileImage || soopUser.profile_img || "")
+    };
+}
+
+function canManageComment(comment) {
+    if (isAdmin) return true;
+    const me = getCurrentCommentUser();
+    if (!me) return false;
+    const myId = me.id.toLowerCase();
+    const authorId = String(comment?.authorId || "").trim().toLowerCase();
+    if (myId && authorId) return myId === authorId;
+    const authorNick = String(comment?.authorNick || "").trim().toLowerCase();
+    const myCandidates = [me.nickname, soopUser?.nickname, currentMember?.nickname]
+        .map((v) => String(v || "").trim().toLowerCase())
+        .filter(Boolean);
+    return !authorId && Boolean(authorNick) && myCandidates.includes(authorNick);
+}
+
+let activeCommentEditingId = null;
+
+function refreshOpenDetailComments() {
+    const jbModal = document.getElementById("jbPostDetailModal");
+    if (jbModal && !jbModal.hidden && activeJbPostDetailIdx >= 0 && applications[activeJbPostDetailIdx]) {
+        const app = applications[activeJbPostDetailIdx];
+        renderCommentSection({
+            mountId: "jbPostDetailCommentsMount",
+            boardType: "jeybot",
+            postId: app.id
+        });
+    }
+    const fanartModal = document.getElementById("fanartDetailModal");
+    if (fanartModal && !fanartModal.hidden && activeFanartDetailId !== null) {
+        const fanart = fanarts.find((item) => item.id === activeFanartDetailId);
+        if (fanart) {
+            renderCommentSection({
+                mountId: "fanartDetailCommentsMount",
+                boardType: "fanart",
+                postId: fanart.id
+            });
+        }
+    }
+}
+
+async function submitCommentForPost(boardType, postId, rawContent) {
+    const content = String(rawContent || "").trim();
+    if (!content) {
+        showToast("댓글 내용을 입력해 주세요.");
+        return false;
+    }
+    const me = getCurrentCommentUser();
+    if (!me) {
+        showToast("댓글을 작성하려면 SOOP 로그인이 필요합니다.");
+        startSoopOAuthLogin();
+        return false;
+    }
+
+    const key = getCommentTargetKey(boardType, postId);
+    const nowIso = new Date().toISOString();
+    let newItem = {
+        id: Date.now(),
+        boardType,
+        postId,
+        authorId: me.id,
+        authorNick: me.nickname,
+        authorProfileImage: me.profileImage,
+        content,
+        createdAt: nowIso,
+        updatedAt: nowIso
+    };
+
+    if (isSupabaseConnected && supabaseClient) {
+        const { data, error } = await supabaseClient
+            .from("comments")
+            .insert({
+                board_type: boardType,
+                post_id: postId,
+                author_id: me.id,
+                author_nick: me.nickname,
+                author_profile_image: me.profileImage,
+                content
+            })
+            .select()
+            .single();
+        if (error) {
+            console.error("Supabase 댓글 등록 오류:", error);
+            showToast("댓글 저장 중 오류가 발생했습니다. Supabase SQL 설정을 확인해 주세요.");
+            return false;
+        }
+        if (data) {
+            newItem = mapSupabaseCommentRow(data);
+        }
+    }
+
+    if (!Array.isArray(commentsMap[key])) commentsMap[key] = [];
+    commentsMap[key].push(newItem);
+    saveLocal(COMMENT_KEY, commentsMap);
+    refreshOpenDetailComments();
+    if (boardType === "jeybot") renderApplications();
+    if (boardType === "fanart") renderFanarts();
+    showToast("댓글이 등록되었습니다! ♡");
+    return true;
+}
+
+async function updateCommentForPost(boardType, postId, comment, nextText) {
+    const content = String(nextText || "").trim();
+    if (!content) {
+        showToast("댓글 내용을 입력해 주세요.");
+        return;
+    }
+    if (!canManageComment(comment)) {
+        showToast("본인 댓글만 수정할 수 있습니다.");
+        return;
+    }
+
+    const updatedAt = new Date().toISOString();
+    if (isSupabaseConnected && supabaseClient && typeof comment.id === "number") {
+        const { error } = await supabaseClient
+            .from("comments")
+            .update({ content, updated_at: updatedAt })
+            .eq("id", comment.id);
+        if (error) {
+            console.error("Supabase 댓글 수정 오류:", error);
+            showToast("댓글 수정 중 오류가 발생했습니다.");
+            return;
+        }
+    }
+
+    comment.content = content;
+    comment.updatedAt = updatedAt;
+    activeCommentEditingId = null;
+    saveLocal(COMMENT_KEY, commentsMap);
+    refreshOpenDetailComments();
+    showToast("댓글이 수정되었습니다.");
+}
+
+async function deleteCommentForPost(boardType, postId, comment) {
+    if (!canManageComment(comment)) {
+        showToast("본인 댓글 또는 관리자만 삭제할 수 있습니다.");
+        return;
+    }
+    if (!confirm("이 댓글을 삭제할까요?")) return;
+
+    if (isSupabaseConnected && supabaseClient && typeof comment.id === "number") {
+        const { error } = await supabaseClient
+            .from("comments")
+            .delete()
+            .eq("id", comment.id);
+        if (error) {
+            console.error("Supabase 댓글 삭제 오류:", error);
+            showToast("댓글 삭제 중 오류가 발생했습니다.");
+            return;
+        }
+    }
+
+    const key = getCommentTargetKey(boardType, postId);
+    commentsMap[key] = getCommentsForPost(boardType, postId).filter((c) => c.id !== comment.id);
+    if (activeCommentEditingId === comment.id) activeCommentEditingId = null;
+    saveLocal(COMMENT_KEY, commentsMap);
+    refreshOpenDetailComments();
+    if (boardType === "jeybot") renderApplications();
+    if (boardType === "fanart") renderFanarts();
+    showToast("댓글이 삭제되었습니다.");
+}
+
+function renderCommentSection({ mountId, boardType, postId }) {
+    const mount = document.getElementById(mountId);
+    if (!mount) return;
+
+    const list = getCommentsForPost(boardType, postId);
+    mount.innerHTML = "";
+
+    const header = document.createElement("div");
+    header.className = "comments-header";
+    const title = document.createElement("h4");
+    title.className = "comments-header-title";
+    title.textContent = "💬 댓글";
+    const countPill = document.createElement("span");
+    countPill.className = "comment-count-pill";
+    countPill.textContent = `댓글 ${list.length}개`;
+    title.appendChild(countPill);
+    header.appendChild(title);
+    mount.appendChild(header);
+
+    const listEl = document.createElement("div");
+    listEl.className = "comment-list";
+
+    if (list.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "comment-empty";
+        empty.textContent = "아직 등록된 댓글이 없어요. 첫 번째 댓글을 남겨보세요! ♡";
+        listEl.appendChild(empty);
+    } else {
+        list.forEach((comment) => {
+            const item = document.createElement("div");
+            item.className = "comment-item";
+
+            const head = document.createElement("div");
+            head.className = "comment-item-head";
+
+            const authorWrap = document.createElement("div");
+            authorWrap.className = "comment-item-author";
+            const avatarUrl = resolveAuthorAvatar(comment.authorId, comment.authorNick, comment.authorProfileImage);
+            authorWrap.appendChild(createSoopAvatarElement({
+                imageUrl: avatarUrl,
+                nickname: comment.authorNick,
+                size: "sm"
+            }));
+
+            const nickEl = document.createElement("span");
+            nickEl.className = "comment-author-nick";
+            nickEl.textContent = comment.authorNick || "SOOP 회원";
+
+            const timeEl = document.createElement("span");
+            timeEl.className = "comment-author-time";
+            timeEl.textContent = formatCommentTime(comment.createdAt);
+
+            authorWrap.append(nickEl, timeEl);
+            head.appendChild(authorWrap);
+
+            if (canManageComment(comment)) {
+                const actions = document.createElement("div");
+                actions.className = "comment-item-actions";
+
+                const editBtn = document.createElement("button");
+                editBtn.type = "button";
+                editBtn.className = "comment-action-btn";
+                editBtn.textContent = activeCommentEditingId === comment.id ? "취소" : "수정";
+                editBtn.addEventListener("click", () => {
+                    activeCommentEditingId = activeCommentEditingId === comment.id ? null : comment.id;
+                    renderCommentSection({ mountId, boardType, postId });
+                });
+
+                const delBtn = document.createElement("button");
+                delBtn.type = "button";
+                delBtn.className = "comment-action-btn is-delete";
+                delBtn.textContent = "삭제";
+                delBtn.addEventListener("click", () => deleteCommentForPost(boardType, postId, comment));
+
+                actions.append(editBtn, delBtn);
+                head.appendChild(actions);
+            }
+
+            item.appendChild(head);
+
+            if (activeCommentEditingId === comment.id) {
+                const editBox = document.createElement("div");
+                editBox.className = "comment-edit-box";
+                const textarea = document.createElement("textarea");
+                textarea.className = "comment-edit-textarea";
+                textarea.maxLength = 500;
+                textarea.value = comment.content || "";
+
+                const btnRow = document.createElement("div");
+                btnRow.className = "comment-edit-buttons";
+                const cancelBtn = document.createElement("button");
+                cancelBtn.type = "button";
+                cancelBtn.className = "secondary-button small-btn";
+                cancelBtn.textContent = "취소";
+                cancelBtn.addEventListener("click", () => {
+                    activeCommentEditingId = null;
+                    renderCommentSection({ mountId, boardType, postId });
+                });
+
+                const saveBtn = document.createElement("button");
+                saveBtn.type = "button";
+                saveBtn.className = "primary-button small-btn";
+                saveBtn.textContent = "저장";
+                saveBtn.addEventListener("click", () => updateCommentForPost(boardType, postId, comment, textarea.value));
+
+                btnRow.append(cancelBtn, saveBtn);
+                editBox.append(textarea, btnRow);
+                item.appendChild(editBox);
+            } else {
+                const body = document.createElement("div");
+                body.className = "comment-item-body";
+                body.textContent = comment.content || "";
+                item.appendChild(body);
+            }
+
+            listEl.appendChild(item);
+        });
+    }
+    mount.appendChild(listEl);
+
+    const me = getCurrentCommentUser();
+    if (me) {
+        const composer = document.createElement("div");
+        composer.className = "comment-composer";
+
+        const userBox = document.createElement("div");
+        userBox.className = "comment-composer-user";
+        userBox.appendChild(createSoopAvatarElement({
+            imageUrl: me.profileImage,
+            nickname: me.nickname,
+            size: "md"
+        }));
+        const userNick = document.createElement("span");
+        userNick.className = "comment-composer-nick";
+        userNick.textContent = me.nickname;
+        userBox.appendChild(userNick);
+
+        const form = document.createElement("form");
+        form.className = "comment-composer-form";
+
+        const input = document.createElement("textarea");
+        input.className = "comment-composer-input";
+        input.placeholder = "댓글을 입력해 주세요 ♡ (Enter 또는 Ctrl+Enter로 등록)";
+        input.maxLength = 500;
+
+        const submitBtn = document.createElement("button");
+        submitBtn.type = "submit";
+        submitBtn.className = "primary-button comment-submit-btn";
+        submitBtn.textContent = "등록";
+
+        const doSubmit = async () => {
+            if (submitBtn.disabled) return;
+            submitBtn.disabled = true;
+            const ok = await submitCommentForPost(boardType, postId, input.value);
+            submitBtn.disabled = false;
+            if (ok) input.value = "";
+        };
+
+        form.addEventListener("submit", (event) => {
+            event.preventDefault();
+            doSubmit();
+        });
+        input.addEventListener("keydown", (event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                doSubmit();
+            }
+        });
+
+        form.append(input, submitBtn);
+        composer.append(userBox, form);
+        mount.appendChild(composer);
+    } else {
+        const gate = document.createElement("div");
+        gate.className = "comment-login-gate";
+        const msg = document.createElement("span");
+        msg.textContent = "💬 댓글을 작성하려면 SOOP 로그인이 필요합니다";
+        const loginBtn = document.createElement("button");
+        loginBtn.type = "button";
+        loginBtn.className = "primary-button small-btn";
+        loginBtn.textContent = "💙 SOOP 로그인하기";
+        loginBtn.addEventListener("click", () => startSoopOAuthLogin());
+        gate.append(msg, loginBtn);
+        mount.appendChild(gate);
+    }
+}
+
+async function openJbPostDetailModal(app, originalIndex) {
     const isSecret = isSecretCategory(app?.category);
     if (!canViewApplication(app)) {
         showToast(`🔒 ${app?.category || "비밀"} 글은 작성자 본인과 운영자만 확인할 수 있습니다.`);
         return;
     }
     activeJbPostDetailIdx = originalIndex;
+    activeCommentEditingId = null;
+
     document.getElementById("jbPostDetailTitle").textContent = app.title || "(제목 없음)";
     document.getElementById("jbPostDetailBoard").textContent = isSecret ? `🔒 ${app.category}` : (app.category || "제이봤");
-    document.getElementById("jbPostDetailAuthor").textContent = `작성자: ${app.name || "익명"}`;
+    document.getElementById("jbPostDetailAuthor").textContent = app.name || "익명";
     document.getElementById("jbPostDetailDate").textContent = app.date || "";
-    document.getElementById("jbPostDetailBody").textContent = app.content || "";
+    mountAuthorAvatar("jbPostDetailAuthorAvatar", {
+        imageUrl: resolveAuthorAvatar(app.authorId, app.name, app.authorProfileImage),
+        nickname: app.name || "익명",
+        size: "sm"
+    });
+
+    const bodyEl = document.getElementById("jbPostDetailBody");
+    bodyEl.innerHTML = "";
+    if (app.contentHtml) {
+        bodyEl.style.whiteSpace = "normal";
+        const tpl = document.createElement("template");
+        tpl.innerHTML = app.contentHtml;
+        Array.from(tpl.content.childNodes).forEach((child) => {
+            bodyEl.appendChild(sanitizeJeybotNode(child));
+        });
+    } else {
+        bodyEl.style.whiteSpace = "pre-wrap";
+        bodyEl.textContent = app.content || "";
+    }
+
     const delBtn = document.getElementById("jbPostDetailDeleteBtn");
     if (delBtn) {
         delBtn.hidden = isSecret ? (!isOwner && !canViewApplication(app)) : !isAdmin;
     }
+
+    renderCommentSection({
+        mountId: "jbPostDetailCommentsMount",
+        boardType: "jeybot",
+        postId: app.id
+    });
     document.getElementById("jbPostDetailModal").hidden = false;
+
+    if (isSupabaseConnected && app.id) {
+        await fetchCommentsForPost("jeybot", app.id);
+        if (activeJbPostDetailIdx === originalIndex) {
+            renderCommentSection({
+                mountId: "jbPostDetailCommentsMount",
+                boardType: "jeybot",
+                postId: app.id
+            });
+            renderApplications();
+        }
+    }
 }
 
 function closeJbPostDetailModal() {
     activeJbPostDetailIdx = -1;
+    activeCommentEditingId = null;
     document.getElementById("jbPostDetailModal").hidden = true;
 }
 
@@ -3331,15 +3896,32 @@ function renderApplications() {
             row.appendChild(drawnTag);
         }
 
+        const authorWrap = document.createElement("span");
+        authorWrap.className = "jb-post-author-wrap";
+        authorWrap.appendChild(createSoopAvatarElement({
+            imageUrl: resolveAuthorAvatar(app.authorId, app.name, app.authorProfileImage),
+            nickname: app.name,
+            size: "xs"
+        }));
+
         const authorEl = document.createElement("span");
         authorEl.className = "jb-post-author";
         authorEl.textContent = app.name;
+        authorWrap.appendChild(authorEl);
 
         const dateEl = document.createElement("span");
         dateEl.className = "jb-post-date";
         dateEl.textContent = app.date || "";
 
-        row.append(authorEl, dateEl);
+        row.append(authorWrap, dateEl);
+
+        const cCount = getCommentCount("jeybot", app.id);
+        if (cCount > 0) {
+            const cBadge = document.createElement("span");
+            cBadge.className = "comment-count-pill";
+            cBadge.textContent = `💬 ${cCount}`;
+            row.appendChild(cBadge);
+        }
 
         const canDeleteRow = isSecret ? isOwner : isAdmin;
         if (canDeleteRow) {
@@ -3984,31 +4566,52 @@ document.getElementById("applyForm").addEventListener("submit", async (event) =>
         return;
     }
 
+    const tempHtmlWrap = document.createElement("div");
+    if (editorEl) {
+        Array.from(editorEl.childNodes).forEach((child) => tempHtmlWrap.appendChild(sanitizeJeybotNode(child)));
+    }
+    const contentHtml = tempHtmlWrap.innerHTML.trim();
+    const authorProfileImage = normalizeClientThumbUrl(currentMember?.profileImage || soopUser?.profileImage || soopUser?.profile_img || "");
+
     const newApp = {
         id: Date.now(),
         name,
         category,
         title,
         content,
+        contentHtml,
         authorId: currentMember?.id || soopUser?.id || "",
+        authorProfileImage,
         date: new Date().toLocaleString("ko-KR")
     };
 
     if (isSupabaseConnected && supabaseClient) {
-        const { error } = await supabaseClient.from("applications").insert({
+        const fullPayload = {
             name,
             category,
             title,
             content,
-            author_soop_id: currentMember?.id || soopUser?.id || ""
-        });
+            content_html: contentHtml,
+            author_soop_id: currentMember?.id || soopUser?.id || "",
+            author_profile_image: authorProfileImage
+        };
+        let { error } = await supabaseClient.from("applications").insert(fullPayload);
+        if (error && /column/i.test(error.message || "")) {
+            ({ error } = await supabaseClient.from("applications").insert({
+                name,
+                category,
+                title,
+                content,
+                author_soop_id: currentMember?.id || soopUser?.id || ""
+            }));
+        }
         if (error) {
             console.error("Supabase 제이봤 저장 오류:", error);
             showToast("서버 저장 중 오류가 발생했습니다.");
             return;
         }
         resultEl.textContent = "제이봤 글이 정상적으로 게시되었습니다! ♡";
-        if (isMemberLoggedIn()) await fetchApplicationsFromSupabase();
+        await fetchApplicationsFromSupabase();
     } else {
         applications.unshift(newApp);
         saveLocal(APPLY_KEY, applications);
@@ -4326,12 +4929,29 @@ function renderFanarts() {
         const footer = document.createElement("div");
         footer.className = "fanart-card-footer";
 
+        const authorWrap = document.createElement("span");
+        authorWrap.className = "fanart-author-wrap";
+        authorWrap.appendChild(createSoopAvatarElement({
+            imageUrl: resolveAuthorAvatar(fanart.authorId, fanart.author, fanart.authorProfileImage),
+            nickname: fanart.author,
+            size: "xs"
+        }));
+
         const authorEl = document.createElement("span");
         authorEl.className = "fanart-card-author";
         authorEl.textContent = `${fanart.author} · ${fanart.date || ""}`;
+        authorWrap.appendChild(authorEl);
 
         const actions = document.createElement("div");
         actions.className = "fanart-card-actions";
+
+        const cCount = getCommentCount("fanart", fanart.id);
+        if (cCount > 0) {
+            const cBadge = document.createElement("span");
+            cBadge.className = "comment-count-pill";
+            cBadge.textContent = `💬 ${cCount}`;
+            actions.appendChild(cBadge);
+        }
 
         const likeBtn = document.createElement("button");
         likeBtn.type = "button";
@@ -4351,7 +4971,7 @@ function renderFanarts() {
             actions.appendChild(delBtn);
         }
 
-        footer.append(authorEl, actions);
+        footer.append(authorWrap, actions);
         body.append(titleEl, footer);
         card.append(thumbWrap, body);
         grid.appendChild(card);
@@ -4415,21 +5035,45 @@ function closeFanartUploadModal() {
     document.getElementById("fanartUploadModal").hidden = true;
 }
 
-function openFanartDetailModal(fanart) {
+async function openFanartDetailModal(fanart) {
     activeFanartDetailId = fanart.id;
+    activeCommentEditingId = null;
     document.getElementById("fanartDetailTitle").textContent = fanart.title;
     const img = document.getElementById("fanartDetailImg");
     img.src = fanart.imageUrl;
     img.alt = fanart.title;
-    document.getElementById("fanartDetailMeta").textContent = `작가: ${fanart.author} · ${fanart.date || ""}`;
+    document.getElementById("fanartDetailMeta").textContent = `${fanart.author} · ${fanart.date || ""}`;
+    mountAuthorAvatar("fanartDetailAuthorAvatar", {
+        imageUrl: resolveAuthorAvatar(fanart.authorId, fanart.author, fanart.authorProfileImage),
+        nickname: fanart.author || "팬",
+        size: "sm"
+    });
     document.getElementById("fanartDetailNote").textContent = fanart.note || "작성된 한마디가 없습니다.";
     updateFanartDetailLikeButton(fanart);
     document.getElementById("fanartDetailDeleteBtn").hidden = !isAdmin;
+    renderCommentSection({
+        mountId: "fanartDetailCommentsMount",
+        boardType: "fanart",
+        postId: fanart.id
+    });
     document.getElementById("fanartDetailModal").hidden = false;
+
+    if (isSupabaseConnected && typeof fanart.id === "number") {
+        await fetchCommentsForPost("fanart", fanart.id);
+        if (activeFanartDetailId === fanart.id) {
+            renderCommentSection({
+                mountId: "fanartDetailCommentsMount",
+                boardType: "fanart",
+                postId: fanart.id
+            });
+            renderFanarts();
+        }
+    }
 }
 
 function closeFanartDetailModal() {
     activeFanartDetailId = null;
+    activeCommentEditingId = null;
     document.getElementById("fanartDetailModal").hidden = true;
 }
 
@@ -4482,14 +5126,33 @@ document.getElementById("fanartForm").addEventListener("submit", async (event) =
     }
 
     const displayDate = formatShortDate(today);
+    const authorId = currentMember?.id || soopUser?.id || "";
+    const authorProfileImage = normalizeClientThumbUrl(currentMember?.profileImage || soopUser?.profileImage || soopUser?.profile_img || "");
     let newId = Date.now();
 
     if (isSupabaseConnected && supabaseClient) {
-        const { data, error } = await supabaseClient
+        const fullPayload = {
+            author,
+            title,
+            image_url: imageUrl,
+            note,
+            display_date: displayDate,
+            likes: 0,
+            author_soop_id: authorId,
+            author_profile_image: authorProfileImage
+        };
+        let { data, error } = await supabaseClient
             .from("fanarts")
-            .insert({ author, title, image_url: imageUrl, note, display_date: displayDate, likes: 0 })
+            .insert(fullPayload)
             .select()
             .single();
+        if (error && /column/i.test(error.message || "")) {
+            ({ data, error } = await supabaseClient
+                .from("fanarts")
+                .insert({ author, title, image_url: imageUrl, note, display_date: displayDate, likes: 0 })
+                .select()
+                .single());
+        }
         if (error) {
             console.error("Supabase 팬아트 등록 오류:", error);
             showToast("서버 저장 중 오류가 발생했습니다.");
@@ -4501,6 +5164,8 @@ document.getElementById("fanartForm").addEventListener("submit", async (event) =
     fanarts.unshift({
         id: newId,
         author,
+        authorId,
+        authorProfileImage,
         title,
         imageUrl,
         note,
@@ -4662,6 +5327,7 @@ function applySoopUserUI() {
     syncAuthStateFromSoopUser();
     updateAuthUI();
     renderPageSoopPanel();
+    refreshOpenDetailComments();
 }
 
 function renderSoopAuthView({ statusBox, guestPanel, userPanel, startBtn, userSummary }) {
@@ -4813,12 +5479,19 @@ async function handleSoopOAuthCallback() {
         const isSuccess = Boolean(data?.isLoggedIn || data?.ok || data?.nickname);
         if (!isSuccess) throw new Error("SOOP 로그인 응답을 확인할 수 없습니다.");
 
+        const resolvedUserId = data.id || data.user_id || "";
+        const resolvedUserNick = (data.nickname || data.user_nick || resolvedUserId || "SOOP 회원").trim();
+        const resolvedUserImg = normalizeClientThumbUrl(data.profile_image || data.profile_img || "");
+
         soopUser = {
-            id: data.id || data.user_id || "",
-            nickname: (data.nickname || data.user_nick || data.id || "SOOP 회원").trim(),
+            id: resolvedUserId,
+            user_id: resolvedUserId,
+            nickname: resolvedUserNick,
+            user_nick: resolvedUserNick,
             subNick: (data.sub_nick || data.subNick || "").trim(),
             isSubscribedRariruro: Boolean(data.is_subscribed_rariruro && (data.sub_nick || data.subNick)),
-            profileImage: normalizeClientThumbUrl(data.profile_image || data.profile_img || "")
+            profileImage: resolvedUserImg,
+            profile_img: resolvedUserImg
         };
         saveLocal(SOOP_USER_KEY, soopUser);
         applySoopUserUI();
@@ -5073,7 +5746,10 @@ initPopupWindowMode();
 ============================== */
 
 async function refreshCachedSoopUserIfNeeded() {
-    if (!soopUser || soopUser.nickname !== "SOOP 회원") return;
+    if (!soopUser) return;
+    const needsNickRefresh = soopUser.nickname === "SOOP 회원";
+    const needsImgRefresh = Boolean(soopUser.id) && !soopUser.profileImage;
+    if (!needsNickRefresh && !needsImgRefresh) return;
 
     if (soopUser.id) {
         try {
@@ -5082,11 +5758,16 @@ async function refreshCachedSoopUserIfNeeded() {
                 const data = await res.json();
                 const resolvedNick = String(data?.station?.user_nick || data?.station?.station_name || "").trim();
                 const resolvedThumb = normalizeClientThumbUrl(data?.profile_image || "");
-                if (resolvedNick && resolvedNick !== "SOOP 회원") {
+                const nextNick = (resolvedNick && resolvedNick !== "SOOP 회원") ? resolvedNick : soopUser.nickname;
+                const nextImg = soopUser.profileImage || resolvedThumb;
+                if ((nextNick && nextNick !== soopUser.nickname) || (nextImg && nextImg !== soopUser.profileImage)) {
                     soopUser = {
                         ...soopUser,
-                        nickname: resolvedNick,
-                        profileImage: soopUser.profileImage || resolvedThumb
+                        user_id: soopUser.id,
+                        nickname: nextNick,
+                        user_nick: nextNick,
+                        profileImage: nextImg,
+                        profile_img: nextImg
                     };
                     saveLocal(SOOP_USER_KEY, soopUser);
                     applySoopUserUI();
@@ -5097,7 +5778,7 @@ async function refreshCachedSoopUserIfNeeded() {
     }
 
     // id 없이 임시 "SOOP 회원"으로만 저장된 구버전 캐시는 정리하여 재로그인 시 실제 닉네임을 받도록 함
-    if (!soopUser.id) {
+    if (needsNickRefresh && !soopUser.id) {
         soopUser = null;
         localStorage.removeItem(SOOP_USER_KEY);
         applySoopUserUI();

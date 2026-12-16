@@ -152,10 +152,13 @@ module.exports = async function handler(req, res) {
             ok: true,
             isLoggedIn: true,
             id: profile.id,
+            user_id: profile.id,
             nickname: resolvedNickname,
+            user_nick: resolvedNickname,
             sub_nick: profile.sub_nick || "",
             is_subscribed_rariruro: Boolean(profile.is_subscribed_rariruro),
             profile_image: profile.profile_image,
+            profile_img: profile.profile_image,
             isOwner
         });
     } catch (error) {

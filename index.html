@@ -1088,9 +1088,13 @@
             <img id="fanartDetailImg" src="" alt="">
         </div>
         <div class="fanart-detail-info">
-            <span id="fanartDetailMeta" class="detail-date"></span>
+            <div class="detail-author-row">
+                <span id="fanartDetailAuthorAvatar" class="author-avatar-mount"></span>
+                <span id="fanartDetailMeta" class="detail-date"></span>
+            </div>
             <p id="fanartDetailNote" class="detail-text"></p>
         </div>
+        <div id="fanartDetailCommentsMount" class="comments-section"></div>
         <div class="modal-buttons">
             <button id="fanartDetailDeleteBtn" class="delete-button small-btn admin-only" type="button" hidden>삭제</button>
             <button id="fanartDetailLikeBtn" class="secondary-button" type="button">♡ 좋아요 0</button>
@@ -1231,10 +1235,14 @@
         </div>
         <div class="jb-preview-meta">
             <span id="jbPostDetailBoard" class="notice-pin-tag">소통</span>
-            <span id="jbPostDetailAuthor" class="detail-date"></span>
+            <span class="detail-author-chip">
+                <span id="jbPostDetailAuthorAvatar" class="author-avatar-mount"></span>
+                <span id="jbPostDetailAuthor" class="detail-date"></span>
+            </span>
             <span id="jbPostDetailDate" class="detail-date"></span>
         </div>
-        <div id="jbPostDetailBody" class="jb-preview-body" style="white-space: pre-wrap;"></div>
+        <div id="jbPostDetailBody" class="jb-preview-body"></div>
+        <div id="jbPostDetailCommentsMount" class="comments-section"></div>
         <div class="modal-buttons">
             <button id="jbPostDetailDeleteBtn" class="delete-button small-btn admin-only" type="button" hidden>삭제</button>
             <button id="closeJbPostDetailConfirm" class="primary-button" type="button">닫기</button>
