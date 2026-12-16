@@ -435,12 +435,12 @@ function syncAuthStateFromSoopUser() {
     }
 
     isRealOwner = isOwnerSoopAccount({ id: userId, nickname: userNick, subNick: resolvedSubNick });
-    let resolvedRole = "pending";
+    let resolvedRole = "member";
     if (isRealOwner) {
         resolvedRole = getOwnerViewMode() === "member" ? "member" : "owner";
     } else if (matched) {
-        if (["member", "admin"].includes(matched.role)) {
-            resolvedRole = matched.role;
+        if (matched.role === "admin") {
+            resolvedRole = "admin";
         }
         const nextSubNick = resolvedSubNick || matched.subNick || "";
         const nextSubActive = resolvedSubActive && Boolean(nextSubNick);
@@ -467,7 +467,7 @@ function syncAuthStateFromSoopUser() {
             subNick: resolvedSubNick,
             isSubscribedRariruro: resolvedSubActive && Boolean(resolvedSubNick),
             profileImage: userImg,
-            role: "pending",
+            role: "member",
             updatedAt: new Date().toISOString()
         };
         rolesList.unshift(matched);
@@ -503,7 +503,7 @@ async function fetchSoopRolesFromSupabase() {
                 subNick: row.sub_nick || "",
                 isSubscribedRariruro: Boolean(row.is_subscribed_rariruro),
                 profileImage: row.profile_image || "",
-                role: ["pending", "member", "admin"].includes(row.role) ? row.role : "pending",
+                role: row.role === "admin" ? "admin" : "member",
                 requestMessage: row.request_message || "",
                 requestedAt: row.requested_at || "",
                 updatedAt: row.updated_at || ""
@@ -528,14 +528,14 @@ async function syncSoopRoleToSupabase(record) {
             sub_nick: record.subNick || "",
             is_subscribed_rariruro: Boolean(record.isSubscribedRariruro),
             profile_image: record.profileImage || "",
-            role: ["pending", "member", "admin"].includes(record.role) ? record.role : "pending",
+            role: record.role === "admin" ? "admin" : "member",
             request_message: record.requestMessage || "",
             requested_at: record.requestedAt || null,
             updated_at: new Date().toISOString()
         }, { onConflict: "role_key" });
         if (error) {
             console.warn("SOOP 회원 상태 저장 오류:", error);
-            showToast("회원 승인 상태 서버 저장 중 오류가 발생했습니다.");
+            showToast("관리자 권한 서버 저장 중 오류가 발생했습니다.");
             return { ok: false, error };
         }
         return { ok: true };
@@ -741,28 +741,19 @@ function subscribeSupabaseRealtime() {
 ============================== */
 
 function isMemberLoggedIn() {
-    return Boolean(currentMember && ["member", "admin", "owner"].includes(currentMember.role));
+    return Boolean(currentMember);
 }
 
-function updateGateCardCopy({ iconId, titleId, descId, btnId, defaultIcon, defaultTitle, defaultDesc, isPendingUser, nick }) {
+function updateGateCardCopy({ iconId, titleId, descId, btnId, defaultIcon, defaultTitle, defaultDesc }) {
     const iconEl = document.getElementById(iconId);
     const titleEl = document.getElementById(titleId);
     const descEl = document.getElementById(descId);
     const btnEl = document.getElementById(btnId);
 
-    if (isPendingUser) {
-        if (iconEl) iconEl.textContent = "⏳";
-        if (titleEl) titleEl.textContent = "운영자의 회원 승인 대기 중이에요";
-        if (descEl) {
-            descEl.textContent = `${nick}님은 현재 '승인 대기' 상태입니다. 일정표·공지사항은 바로 볼 수 있으며, 운영자가 일반회원으로 승인하면 이용할 수 있어요!`;
-        }
-        if (btnEl) btnEl.textContent = "✅ 승인 신청하기";
-    } else {
-        if (iconEl) iconEl.textContent = defaultIcon;
-        if (titleEl) titleEl.textContent = defaultTitle;
-        if (descEl) descEl.textContent = defaultDesc;
-        if (btnEl) btnEl.textContent = "💙 SOOP 로그인하기";
-    }
+    if (iconEl) iconEl.textContent = defaultIcon;
+    if (titleEl) titleEl.textContent = defaultTitle;
+    if (descEl) descEl.textContent = defaultDesc;
+    if (btnEl) btnEl.textContent = "💙 SOOP 로그인하기";
 }
 
 let applyPageMode = "list"; // "list" | "write"
@@ -795,8 +786,6 @@ function syncApplyPageVisibility() {
 
 function updateMemberAccessUI() {
     const approved = isMemberLoggedIn();
-    const isPendingUser = !approved && currentMember?.role === "pending";
-    const nick = getMemberDisplayNickname(currentMember) || "회원";
 
     updateGateCardCopy({
         iconId: "applyGateIcon",
@@ -804,10 +793,8 @@ function updateMemberAccessUI() {
         descId: "applyGateDesc",
         btnId: "applyGateLoginBtn",
         defaultIcon: "🔒",
-        defaultTitle: "로그인 및 회원 승인 후 제이봤에 글을 쓸 수 있어요",
-        defaultDesc: "SOOP 로그인 및 운영자 일반회원 승인 후 글을 작성할 수 있어요. 목록 읽기는 누구나 가능합니다 ♡",
-        isPendingUser,
-        nick
+        defaultTitle: "SOOP 로그인 후 제이봤에 글을 쓸 수 있어요",
+        defaultDesc: "SOOP 계정으로 로그인하면 제이봤에 바로 글을 작성할 수 있어요. 목록 읽기는 누구나 가능합니다 ♡"
     });
 
     updateGateCardCopy({
@@ -816,10 +803,8 @@ function updateMemberAccessUI() {
         descId: "fanartGateDesc",
         btnId: "fanartGateLoginBtn",
         defaultIcon: "🎨",
-        defaultTitle: "로그인 및 회원 승인 후 팬아트를 올릴 수 있어요",
-        defaultDesc: "회원가입 후 운영자가 일반회원으로 지정하면 팬아트 업로드와 좋아요를 이용할 수 있어요 ♡",
-        isPendingUser,
-        nick
+        defaultTitle: "SOOP 로그인 후 팬아트를 올릴 수 있어요",
+        defaultDesc: "SOOP 계정으로 로그인하면 팬아트 업로드와 좋아요를 바로 이용할 수 있어요 ♡"
     });
 
     updateGateCardCopy({
@@ -828,10 +813,8 @@ function updateMemberAccessUI() {
         descId: "inquiryGateDesc",
         btnId: "inquiryGoLoginBtn",
         defaultIcon: "🔒",
-        defaultTitle: "로그인 및 회원 승인 후 문의를 남길 수 있어요",
-        defaultDesc: "회원가입 후 운영자가 일반회원으로 지정하면 운영진에게 문의를 보내실 수 있어요 ♡",
-        isPendingUser,
-        nick
+        defaultTitle: "SOOP 로그인 후 문의를 남길 수 있어요",
+        defaultDesc: "SOOP 계정으로 로그인하면 운영진에게 바로 문의를 보내실 수 있어요 ♡"
     });
 
     const fanartGate = document.getElementById("fanartLoginGate");
@@ -841,9 +824,7 @@ function updateMemberAccessUI() {
     if (fanartArea) fanartArea.hidden = false;
     if (fanartGuestBtn) {
         fanartGuestBtn.hidden = approved;
-        fanartGuestBtn.textContent = isPendingUser
-            ? "⏳ 승인 신청 (팬아트 올리기)"
-            : "💙 로그인 후 팬아트 올리기";
+        fanartGuestBtn.textContent = "💙 로그인 후 팬아트 올리기";
     }
 
     document.querySelectorAll(".member-only").forEach((el) => {
@@ -875,27 +856,12 @@ function updateAuthUI() {
     const syncFooter = document.getElementById("syncModeFooter");
 
     const hasUser = Boolean(currentMember);
-    const rolesList = getStoredSoopRoles();
-    const nonOwnerRows = rolesList.filter((r) => !isOwnerSoopAccount(r) && !isOwnerSoopId(r.key));
-    const pendingCount = nonOwnerRows.filter((r) => !["member", "admin"].includes(r.role)).length;
-    const myRecord = hasUser ? findStoredRoleRecord(rolesList, currentMember.id, currentMember.nickname) : null;
 
     if (soopBtn && soopLabel) {
-        soopBtn.classList.toggle("is-logged-in", hasUser);
-        soopBtn.classList.toggle("is-pending-approval", hasUser && currentMember?.role === "pending");
-        if (!hasUser) {
-            soopLabel.textContent = "SOOP 로그인";
-            soopBtn.title = "SOOP 공식 통합 로그인 페이지로 이동";
-        } else if (isOwner) {
-            soopLabel.textContent = pendingCount > 0 ? `승인 관리 (${pendingCount})` : "승인 관리";
-            soopBtn.title = "대기 중인 회원 승인 요청 확인 및 처리";
-        } else if (currentMember?.role === "pending") {
-            soopLabel.textContent = myRecord?.requestedAt ? "승인 대기 중" : "승인 신청";
-            soopBtn.title = "운영자 승인 신청 및 상태 확인";
-        } else {
-            soopLabel.textContent = "승인 완료";
-            soopBtn.title = "내 회원 승인 상태 확인";
-        }
+        soopBtn.hidden = hasUser;
+        soopBtn.classList.remove("is-logged-in", "is-pending-approval");
+        soopLabel.textContent = "SOOP 로그인";
+        soopBtn.title = "SOOP 공식 통합 로그인 페이지로 이동";
     }
 
     if (profileBtn) {
@@ -910,10 +876,8 @@ function updateAuthUI() {
                 profileLabel.textContent = `${shownNick} (운영자)`;
             } else if (isAdmin) {
                 profileLabel.textContent = `${shownNick} (관리자)`;
-            } else if (currentMember?.role === "member") {
+            } else if (hasUser) {
                 profileLabel.textContent = `${shownNick} (일반회원)`;
-            } else if (currentMember?.role === "pending") {
-                profileLabel.textContent = `${shownNick} (승인대기)`;
             } else {
                 profileLabel.textContent = "프로필";
             }
@@ -961,8 +925,7 @@ function updateAuthUI() {
 function getRoleDisplayLabel(role) {
     if (role === "owner") return "👑 운영자";
     if (role === "admin") return "🛡️ 관리자";
-    if (role === "member") return "👤 일반 회원";
-    return "⏳ 승인 대기";
+    return "👤 일반 회원";
 }
 
 function renderAuthModalView() {
@@ -1008,15 +971,13 @@ function renderAuthModalView() {
             sessionInfo.innerHTML = "";
             const strong = document.createElement("strong");
             strong.textContent = shownNick;
-            let detailMsg = "님(⏳ 승인 대기)으로 로그인되어 있습니다. 일정표·공지사항 열람은 가능하며, 운영자가 승인하면 제이봤·팬아트·문의를 이용하실 수 있어요.";
+            let detailMsg = "님(👤 일반 회원)으로 로그인되어 있습니다. 제이봤·팬아트·문의·댓글을 자유롭게 이용하실 수 있어요!";
             if (isOwner) {
-                detailMsg = "님(👑 운영자)으로 로그인되어 있습니다. 모든 콘텐츠 관리 및 회원 승인·삭제가 가능합니다.";
+                detailMsg = "님(👑 운영자)으로 로그인되어 있습니다. 모든 콘텐츠 관리 및 관리자 지정·해제가 가능합니다.";
             } else if (isRealOwner) {
                 detailMsg = "님(👤 일반회원 보기 모드)으로 전환되어 있습니다. 위 버튼으로 언제든 👑 운영자 모드로 돌아갈 수 있어요.";
             } else if (isAdmin) {
-                detailMsg = "님(🛡️ 관리자)으로 로그인되어 있습니다. 일정표·공지·방송 설정 관리가 가능하며, 회원 승인은 운영자만 할 수 있습니다.";
-            } else if (currentMember.role === "member") {
-                detailMsg = "님(👤 일반 회원)으로 로그인되어 있습니다. 제이봤·팬아트·문의를 자유롭게 이용하실 수 있어요!";
+                detailMsg = "님(🛡️ 관리자)으로 로그인되어 있습니다. 일정표·공지·방송 설정 및 게시글 관리가 가능합니다.";
             }
             sessionInfo.append("현재 ", strong, detailMsg);
         }
@@ -1035,27 +996,23 @@ function renderAuthModalView() {
     if (isAdmin) {
         updateMigrationSummaryUI();
     }
-    renderApprovalModal();
 }
 
 function getSortedNonOwnerRoles() {
-    const rolePriority = { pending: 0, member: 1, admin: 2 };
+    const rolePriority = { admin: 0, member: 1 };
     return getStoredSoopRoles()
         .filter((r) => !isOwnerSoopAccount(r) && !isOwnerSoopId(r.key))
         .sort((a, b) => {
-            const roleA = ["pending", "member", "admin"].includes(a.role) ? a.role : "pending";
-            const roleB = ["pending", "member", "admin"].includes(b.role) ? b.role : "pending";
+            const roleA = a.role === "admin" ? "admin" : "member";
+            const roleB = b.role === "admin" ? "admin" : "member";
             if (rolePriority[roleA] !== rolePriority[roleB]) {
                 return rolePriority[roleA] - rolePriority[roleB];
             }
-            const reqA = a.requestedAt ? 1 : 0;
-            const reqB = b.requestedAt ? 1 : 0;
-            if (reqA !== reqB) return reqB - reqA;
-            return String(b.requestedAt || b.updatedAt || "").localeCompare(String(a.requestedAt || a.updatedAt || ""));
+            return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
         });
 }
 
-function renderRoleManagementRows(container, rows, { emptyText, showRequestNote = false, approveLabel = "일반회원", adminLabel = "관리자" } = {}) {
+function renderRoleManagementRows(container, rows, { emptyText } = {}) {
     if (!container) return;
     container.innerHTML = "";
     if (!isOwner) return;
@@ -1069,9 +1026,8 @@ function renderRoleManagementRows(container, rows, { emptyText, showRequestNote 
     }
 
     rows.forEach((member) => {
-        const displayName = member.nickname || member.id || member.key;
         const identifier = member.id || member.nickname || member.key;
-        const role = ["pending", "member", "admin"].includes(member.role) ? member.role : "pending";
+        const role = member.role === "admin" ? "admin" : "member";
 
         const item = document.createElement("div");
         item.className = "management-item";
@@ -1114,46 +1070,25 @@ function renderRoleManagementRows(container, rows, { emptyText, showRequestNote 
         }
         infoWrap.appendChild(info);
 
-        if (showRequestNote && member.requestMessage) {
-            const noteEl = document.createElement("div");
-            noteEl.className = "approval-request-note";
-            noteEl.textContent = member.requestMessage;
-            infoWrap.appendChild(noteEl);
-        }
-        if (showRequestNote && member.requestedAt) {
-            const metaEl = document.createElement("div");
-            metaEl.className = "approval-request-meta";
-            metaEl.textContent = `승인 신청: ${new Date(member.requestedAt).toLocaleString("ko-KR")}`;
-            infoWrap.appendChild(metaEl);
-        }
-
         const actions = document.createElement("div");
         actions.className = "management-item-actions";
 
-        if (role !== "member") {
-            const memberBtn = document.createElement("button");
-            memberBtn.type = "button";
-            memberBtn.className = "secondary-button small-btn";
-            memberBtn.textContent = approveLabel;
-            memberBtn.addEventListener("click", () => setMemberRoleByNickname(identifier, "member"));
-            actions.appendChild(memberBtn);
-        }
         if (role !== "admin") {
             const adminBtn = document.createElement("button");
             adminBtn.type = "button";
             adminBtn.className = "primary-button small-btn";
-            adminBtn.textContent = adminLabel;
+            adminBtn.textContent = "관리자 지정";
             adminBtn.addEventListener("click", () => setMemberRoleByNickname(identifier, "admin"));
             actions.appendChild(adminBtn);
-        }
-        if (role !== "pending") {
+        } else {
             const revokeBtn = document.createElement("button");
             revokeBtn.type = "button";
             revokeBtn.className = "secondary-button small-btn";
-            revokeBtn.textContent = "해제";
-            revokeBtn.addEventListener("click", () => setMemberRoleByNickname(identifier, "pending"));
+            revokeBtn.textContent = "관리자 해제";
+            revokeBtn.addEventListener("click", () => setMemberRoleByNickname(identifier, "member"));
             actions.appendChild(revokeBtn);
         }
+
         const delBtn = document.createElement("button");
         delBtn.type = "button";
         delBtn.className = "delete-button small-btn";
@@ -1164,225 +1099,6 @@ function renderRoleManagementRows(container, rows, { emptyText, showRequestNote 
         item.append(infoWrap, actions);
         container.appendChild(item);
     });
-}
-
-function renderApprovalModal() {
-    const titleEl = document.getElementById("approvalModalTitle");
-    const guestPanel = document.getElementById("approvalGuestPanel");
-    const memberPanel = document.getElementById("approvalMemberPanel");
-    const avatarEl = document.getElementById("approvalCardAvatar");
-    const nickEl = document.getElementById("approvalCardNick");
-    const idEl = document.getElementById("approvalCardId");
-    const roleBadgeEl = document.getElementById("approvalCardRoleBadge");
-    const subBadgeEl = document.getElementById("approvalCardSubBadge");
-    const statusBox = document.getElementById("approvalStatusBox");
-    const requestForm = document.getElementById("approvalRequestForm");
-    const subNickInput = document.getElementById("approvalSubNickInput");
-    const messageInput = document.getElementById("approvalMessageInput");
-    const submitBtn = document.getElementById("submitApprovalRequestBtn");
-    const ownerPanel = document.getElementById("ownerApprovalPanel");
-    const pendingBadge = document.getElementById("ownerPendingCountBadge");
-    const queueList = document.getElementById("approvalQueueList");
-
-    const hasUser = Boolean(currentMember);
-    if (guestPanel) guestPanel.hidden = hasUser;
-    if (memberPanel) memberPanel.hidden = !hasUser;
-    if (titleEl) titleEl.textContent = isOwner ? "👑 회원 승인 관리" : "✅ 회원 승인";
-    if (!hasUser) return;
-
-    const shownNick = getMemberDisplayNickname(currentMember);
-    const usingSubNick = Boolean(currentMember.isSubscribedRariruro && currentMember.subNick);
-
-    if (avatarEl) avatarEl.src = currentMember.profileImage || "assets/jerrychu-character.png";
-    if (nickEl) nickEl.textContent = shownNick;
-    if (idEl) {
-        const basePart = currentMember.id
-            ? `SOOP ID: ${currentMember.id}`
-            : (isOwner ? "👑 운영자 계정 연동됨" : "SOOP 계정 연동됨");
-        idEl.textContent = usingSubNick && currentMember.nickname !== shownNick
-            ? `${basePart} · 기본 닉네임: ${currentMember.nickname}`
-            : basePart;
-    }
-    if (roleBadgeEl) roleBadgeEl.textContent = getRoleDisplayLabel(currentMember.role);
-    if (subBadgeEl) subBadgeEl.hidden = !usingSubNick;
-
-    const rolesList = getStoredSoopRoles();
-    const myRecord = findStoredRoleRecord(rolesList, currentMember.id, currentMember.nickname);
-
-    if (statusBox) {
-        statusBox.innerHTML = "";
-        const strong = document.createElement("strong");
-        const desc = document.createElement("div");
-        if (isOwner) {
-            strong.textContent = "👑 운영자 계정 (자동 승인됨)";
-            desc.textContent = "운영자 전용 승인 관리창에서 대기 중인 회원을 승인할 수 있습니다.";
-        } else if (isRealOwner) {
-            strong.textContent = "👤 일반회원 보기 모드 (운영자 전환 가능)";
-            desc.textContent = "현재 일반회원 화면으로 보고 있습니다. 아래 전환 버튼으로 언제든 👑 운영자 모드로 돌아갈 수 있어요.";
-        } else if (isAdmin) {
-            strong.textContent = "🛡️ 관리자 승인 완료";
-            desc.textContent = "일반회원 권한(제이봤·팬아트·문의)과 관리자 권한(일정표·공지·방송현황 관리)이 모두 활성화되어 있어요.";
-        } else if (currentMember.role === "member") {
-            strong.textContent = "👤 일반회원 승인 완료 ♡";
-            desc.textContent = "제이봤, 팬아트, 문의를 모두 자유롭게 이용하실 수 있어요!";
-        } else if (myRecord?.requestedAt) {
-            strong.textContent = "📩 승인 신청이 접수되었습니다!";
-            desc.textContent = `신청 시간: ${new Date(myRecord.requestedAt).toLocaleString("ko-KR")} · 운영자 확인 후 승인되면 바로 이용 가능해요.`;
-        } else {
-            strong.textContent = "⏳ 아직 일반회원 승인 전입니다";
-            desc.textContent = "아래에서 승인 신청을 남기면 운영자가 확인 후 승인해 드려요.";
-        }
-        statusBox.append(strong, desc);
-        if (currentMember.role === "pending" && myRecord?.requestMessage) {
-            const note = document.createElement("div");
-            note.className = "approval-request-note";
-            note.textContent = `내 신청 메시지: ${myRecord.requestMessage}`;
-            statusBox.appendChild(note);
-        }
-    }
-
-    if (requestForm) {
-        const showReqForm = currentMember.role === "pending";
-        requestForm.hidden = !showReqForm;
-        if (showReqForm && subNickInput && !subNickInput.value && (currentMember.subNick || myRecord?.subNick)) {
-            subNickInput.value = currentMember.subNick || myRecord?.subNick || "";
-        }
-        if (showReqForm && messageInput && !messageInput.value && myRecord?.requestMessage) {
-            messageInput.value = myRecord.requestMessage;
-        }
-        if (submitBtn) {
-            submitBtn.textContent = myRecord?.requestedAt ? "↻ 신청 내용 수정하기" : "📩 승인 신청하기";
-        }
-        const cancelBtn = document.getElementById("cancelApprovalRequestBtn");
-        if (cancelBtn) {
-            cancelBtn.hidden = !Boolean(myRecord?.requestedAt);
-        }
-    }
-
-    if (ownerPanel) {
-        ownerPanel.hidden = !isOwner;
-    }
-
-    const approvalSwitchBtn = document.getElementById("approvalOwnerSwitchBtn");
-    if (approvalSwitchBtn) {
-        approvalSwitchBtn.textContent = isOwner ? "👤 일반회원으로 전환" : "👑 운영자로 돌아가기";
-    }
-
-    if (isOwner && queueList) {
-        const rows = getSortedNonOwnerRoles();
-        const pendingCount = rows.filter((r) => !["member", "admin"].includes(r.role)).length;
-        if (pendingBadge) {
-            pendingBadge.textContent = `승인 대기 ${pendingCount}명`;
-        }
-        renderRoleManagementRows(queueList, rows, {
-            emptyText: "현재 승인 대기 중이거나 등록된 일반 회원이 없습니다.",
-            showRequestNote: true,
-            approveLabel: "일반회원 승인",
-            adminLabel: "관리자 승인"
-        });
-    }
-}
-
-function openApprovalModal() {
-    syncAuthStateFromSoopUser();
-    const messageInput = document.getElementById("approvalMessageInput");
-    const subNickInput = document.getElementById("approvalSubNickInput");
-    if (currentMember) {
-        const myRecord = findStoredRoleRecord(getStoredSoopRoles(), currentMember.id, currentMember.nickname);
-        if (messageInput) messageInput.value = myRecord?.requestMessage || "";
-        if (subNickInput) subNickInput.value = currentMember.subNick || myRecord?.subNick || "";
-    }
-    renderApprovalModal();
-    const modal = document.getElementById("approvalModal");
-    if (modal) modal.hidden = false;
-    if (isSupabaseConnected) {
-        fetchSoopRolesFromSupabase();
-    }
-}
-
-function closeApprovalModal() {
-    const modal = document.getElementById("approvalModal");
-    if (modal) modal.hidden = true;
-}
-
-function submitApprovalRequest(rawMessage, rawSubNick = "") {
-    syncAuthStateFromSoopUser();
-    if (!currentMember) {
-        startSoopOAuthLogin();
-        return;
-    }
-    if (currentMember.role !== "pending") {
-        showToast("이미 승인된 회원입니다.");
-        return;
-    }
-
-    const message = String(rawMessage || "").trim() || "일반회원 승인을 신청합니다.";
-    const subNick = String(rawSubNick || "").trim();
-    const hasSubNick = Boolean(subNick);
-    const rolesList = getStoredSoopRoles();
-    let matched = findStoredRoleRecord(rolesList, currentMember.id, currentMember.nickname);
-    const nowIso = new Date().toISOString();
-
-    if (soopUser && hasSubNick) {
-        soopUser.subNick = subNick;
-        soopUser.isSubscribedRariruro = true;
-        saveLocal(SOOP_USER_KEY, soopUser);
-    }
-
-    if (!matched) {
-        matched = {
-            key: (currentMember.id || currentMember.nickname).toLowerCase(),
-            id: currentMember.id || "",
-            nickname: currentMember.nickname,
-            subNick: hasSubNick ? subNick : (currentMember.subNick || ""),
-            isSubscribedRariruro: hasSubNick || Boolean(currentMember.isSubscribedRariruro),
-            profileImage: currentMember.profileImage || "",
-            role: "pending",
-            requestMessage: message,
-            requestedAt: nowIso,
-            updatedAt: nowIso
-        };
-        rolesList.unshift(matched);
-    } else {
-        matched.id = currentMember.id || matched.id || "";
-        matched.nickname = currentMember.nickname || matched.nickname;
-        matched.profileImage = currentMember.profileImage || matched.profileImage || "";
-        if (hasSubNick) {
-            matched.subNick = subNick;
-            matched.isSubscribedRariruro = true;
-        }
-        matched.requestMessage = message;
-        matched.requestedAt = nowIso;
-        matched.updatedAt = nowIso;
-    }
-
-    saveLocal(SOOP_ROLES_KEY, rolesList);
-    syncSoopRoleToSupabase(matched);
-    applySoopUserUI();
-    notifyAuthSync({ type: "soop_auth_changed" });
-    showToast("승인 신청이 접수되었습니다! 운영자 확인 후 승인됩니다 ♡");
-}
-
-function cancelApprovalRequest() {
-    syncAuthStateFromSoopUser();
-    if (!currentMember) {
-        startSoopOAuthLogin();
-        return;
-    }
-    const rolesList = getStoredSoopRoles();
-    const matched = findStoredRoleRecord(rolesList, currentMember.id, currentMember.nickname);
-    if (matched) {
-        delete matched.requestedAt;
-        delete matched.requestMessage;
-        matched.updatedAt = new Date().toISOString();
-        saveLocal(SOOP_ROLES_KEY, rolesList);
-        syncSoopRoleToSupabase(matched);
-    }
-    const messageInput = document.getElementById("approvalMessageInput");
-    if (messageInput) messageInput.value = "";
-    applySoopUserUI();
-    notifyAuthSync({ type: "soop_auth_changed" });
-    showToast("승인 신청이 취소되었습니다. 다시 작성해 신청할 수 있어요.");
 }
 
 function saveProfileSubscriptionNick() {
@@ -1436,7 +1152,7 @@ function closeAdminModal() {
 
 async function setMemberRoleByNickname(targetIdentifier, nextRole) {
     if (!isOwner) {
-        showToast("권한 승인은 운영자만 할 수 있습니다.");
+        showToast("관리자 지정은 운영자만 할 수 있습니다.");
         return;
     }
     const cleanTarget = targetIdentifier.trim();
@@ -1449,10 +1165,9 @@ async function setMemberRoleByNickname(targetIdentifier, nextRole) {
         return;
     }
 
-    const normalizedRole = ["pending", "member", "admin"].includes(nextRole) ? nextRole : "pending";
+    const normalizedRole = nextRole === "admin" ? "admin" : "member";
     const roleLabelMap = {
-        pending: "⏳ 승인 대기(권한 해제)",
-        member: "👤 일반 회원",
+        member: "👤 일반 회원(관리자 해제)",
         admin: "🛡️ 관리자"
     };
 
@@ -1470,10 +1185,6 @@ async function setMemberRoleByNickname(targetIdentifier, nextRole) {
         rolesList.unshift(matched);
     } else {
         matched.role = normalizedRole;
-        if (normalizedRole === "pending") {
-            delete matched.requestedAt;
-            delete matched.requestMessage;
-        }
         matched.updatedAt = new Date().toISOString();
     }
     saveLocal(SOOP_ROLES_KEY, rolesList);
@@ -1514,7 +1225,7 @@ async function deleteMemberProfileByNickname(targetIdentifier) {
     }
     saveLocal(SOOP_ROLES_KEY, nextList);
     await deleteSoopRoleFromSupabase(removed);
-    showToast(`'${cleanTarget}' 회원을 삭제했습니다. 해당 회원은 다시 승인 신청할 수 있습니다.`);
+    showToast(`'${cleanTarget}' 회원을 목록에서 삭제했습니다.`);
     applySoopUserUI();
     notifyAuthSync({ type: "soop_auth_changed" });
 }
@@ -1523,7 +1234,7 @@ function renderMemberRoleList() {
     const container = document.getElementById("memberRoleList");
     if (!container) return;
     renderRoleManagementRows(container, getSortedNonOwnerRoles(), {
-        emptyText: "등록된 일반 회원이 아직 없습니다. 회원이 SOOP 로그인을 하거나 위 입력란에 SOOP 아이디/닉네임을 입력해 권한을 지정할 수 있어요."
+        emptyText: "등록된 회원이 아직 없습니다. 위 입력란에 SOOP 아이디 또는 닉네임을 입력해 관리자를 지정할 수 있어요."
     });
 }
 
@@ -1548,50 +1259,20 @@ async function refreshAllData() {
 }
 
 document.getElementById("adminAuthButton").addEventListener("click", openAdminModal);
-document.getElementById("openApprovalFromProfileBtn")?.addEventListener("click", () => {
-    closeAdminModal();
-    openApprovalModal();
-});
-document.getElementById("closeApprovalModal")?.addEventListener("click", closeApprovalModal);
-document.getElementById("approvalGuestLoginBtn")?.addEventListener("click", () => {
-    closeApprovalModal();
-    startSoopOAuthLogin();
-});
-document.getElementById("approvalRequestForm")?.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const input = document.getElementById("approvalMessageInput");
-    const subInput = document.getElementById("approvalSubNickInput");
-    submitApprovalRequest(input?.value || "", subInput?.value || "");
-});
-document.getElementById("cancelApprovalRequestBtn")?.addEventListener("click", cancelApprovalRequest);
 document.getElementById("saveProfileSubNickBtn")?.addEventListener("click", saveProfileSubscriptionNick);
 document.getElementById("switchToOwnerBtn")?.addEventListener("click", () => setOwnerViewMode("owner"));
 document.getElementById("switchToMemberBtn")?.addEventListener("click", () => setOwnerViewMode("member"));
-document.getElementById("approvalOwnerSwitchBtn")?.addEventListener("click", () => {
-    setOwnerViewMode(isOwner ? "member" : "owner");
-});
-document.getElementById("approvalGrantBtn")?.addEventListener("click", () => {
-    const input = document.getElementById("approvalGrantNicknameInput");
-    const roleSelect = document.getElementById("approvalGrantRoleSelect");
-    const target = input?.value.trim() || "";
-    if (!target) {
-        showToast("승인할 회원의 SOOP 아이디 또는 닉네임을 입력해 주세요.");
-        return;
-    }
-    setMemberRoleByNickname(target, roleSelect ? roleSelect.value : "member");
-    input.value = "";
-});
 document.getElementById("scheduleAdminLoginBtn").addEventListener("click", () => {
-    if (currentMember) openApprovalModal();
+    if (currentMember) openAdminModal();
     else startSoopOAuthLogin();
 });
 document.getElementById("noticeAdminLoginBtn").addEventListener("click", () => {
-    if (currentMember) openApprovalModal();
+    if (currentMember) openAdminModal();
     else startSoopOAuthLogin();
 });
 document.getElementById("detailAdminLoginTrigger").addEventListener("click", () => {
     closeDetailModal();
-    if (currentMember) openApprovalModal();
+    if (currentMember) openAdminModal();
     else startSoopOAuthLogin();
 });
 document.getElementById("closeAdminModal").addEventListener("click", closeAdminModal);
@@ -1604,7 +1285,7 @@ document.getElementById("profileUnlinkBtn")?.addEventListener("click", () => {
 
 document.querySelectorAll(".gate-login-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-        if (currentMember) openApprovalModal();
+        if (currentMember) openAdminModal();
         else startSoopOAuthLogin();
     });
 });
@@ -4538,8 +4219,8 @@ initJeybotEditor();
 document.getElementById("applyForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!isMemberLoggedIn()) {
-        showToast("로그인 및 회원 승인 후 제이봤을 이용할 수 있습니다.");
-        openAdminModal("login");
+        showToast("SOOP 로그인 후 제이봤에 글을 작성할 수 있습니다.");
+        startSoopOAuthLogin();
         return;
     }
 
@@ -5428,7 +5109,6 @@ async function switchSoopAccount() {
     sessionStorage.removeItem(SOOP_STATE_KEY);
     applySoopUserUI();
     closeSoopLoginModal();
-    closeApprovalModal();
     notifyAuthSync({ type: "soop_auth_changed" });
     await startSoopOAuthLogin();
 }
@@ -5509,7 +5189,6 @@ function logoutSoopUser() {
     localStorage.removeItem(OWNER_VIEW_MODE_KEY);
     applySoopUserUI();
     closeSoopLoginModal();
-    closeApprovalModal();
     notifyAuthSync({ type: "soop_auth_changed" });
     showToast("SOOP 로그아웃되었습니다.");
 }
@@ -5528,13 +5207,12 @@ function unlinkSoopUser() {
     });
     applySoopUserUI();
     closeSoopLoginModal();
-    closeApprovalModal();
     notifyAuthSync({ type: "soop_auth_changed" });
     showToast("SOOP 연동이 해제되고 저장된 로그인 정보가 삭제되었습니다.");
 }
 
 document.getElementById("soopAuthButton")?.addEventListener("click", () => {
-    if (currentMember) openApprovalModal();
+    if (currentMember) openAdminModal();
     else startSoopOAuthLogin();
 });
 document.getElementById("closeSoopLoginModal").addEventListener("click", closeSoopLoginModal);

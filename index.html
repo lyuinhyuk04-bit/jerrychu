@@ -301,8 +301,8 @@
 
         <section id="applyLoginGate" class="glass-card login-gate-card" hidden>
             <div id="applyGateIcon" class="login-gate-icon" aria-hidden="true">🔒</div>
-            <h2 id="applyGateTitle">로그인 및 회원 승인 후 제이봤을 이용할 수 있어요</h2>
-            <p id="applyGateDesc">회원가입 후 운영자가 일반회원으로 지정하면 제이봤에 글을 작성할 수 있어요 ♡</p>
+            <h2 id="applyGateTitle">SOOP 로그인 후 제이봤에 글을 쓸 수 있어요</h2>
+            <p id="applyGateDesc">SOOP 계정으로 로그인하면 제이봤에 바로 글을 작성할 수 있어요 ♡</p>
             <button id="applyGateLoginBtn" class="primary-button gate-login-btn" type="button">💙 SOOP 로그인하기</button>
         </section>
 
@@ -531,8 +531,8 @@
 
         <section id="fanartLoginGate" class="glass-card login-gate-card" hidden>
             <div id="fanartGateIcon" class="login-gate-icon" aria-hidden="true">🎨</div>
-            <h2 id="fanartGateTitle">로그인 및 회원 승인 후 팬아트를 이용할 수 있어요</h2>
-            <p id="fanartGateDesc">회원가입 후 운영자가 일반회원으로 지정하면 팬아트 감상, 좋아요, 업로드를 이용할 수 있어요 ♡</p>
+            <h2 id="fanartGateTitle">SOOP 로그인 후 팬아트를 올릴 수 있어요</h2>
+            <p id="fanartGateDesc">SOOP 계정으로 로그인하면 팬아트 업로드와 좋아요를 바로 이용할 수 있어요 ♡</p>
             <button id="fanartGateLoginBtn" class="primary-button gate-login-btn" type="button">💙 SOOP 로그인하기</button>
         </section>
 
@@ -784,7 +784,7 @@
                 <div class="profile-hero-info">
                     <div class="profile-hero-name-row">
                         <strong id="profileCardNick">SOOP 회원</strong>
-                        <span id="profileCardRoleBadge" class="notice-pin-tag">⏳ 승인 대기</span>
+                        <span id="profileCardRoleBadge" class="notice-pin-tag">👤 일반 회원</span>
                         <span id="profileCardSubBadge" class="status-badge sub-nick-badge" hidden>💎 rariruro 구독중</span>
                     </div>
                     <div id="profileCardId" class="profile-hero-id">SOOP ID: -</div>
@@ -816,19 +816,18 @@
                 <div class="role-hint">SOOP OAuth API는 타 방송국 구독닉 자동 조회가 제한되어, 구독 중 체크 후 입력하시면 사이트 전체에 구독닉으로 표시돼요.</div>
             </div>
 
-            <!-- 운영자 전용 (제리츄 rariruro · [츄앙]Kain2 ninhyuk2007): 회원 권한 지정 패널 -->
+            <!-- 운영자 전용 (제리츄 rariruro · [츄앙]Kain2 ninhyuk2007): 관리자 지정 패널 -->
             <div id="memberRoleSection" class="member-role-section owner-only" hidden>
                 <div class="member-role-header">
-                    <h3>👑 회원 권한 지정 (운영자 전용)</h3>
-                    <span class="role-hint">운영자만 일반회원·관리자 권한을 승인하거나 해제할 수 있어요</span>
+                    <h3>👑 관리자 지정 (운영자 전용)</h3>
+                    <span class="role-hint">운영자만 특정 SOOP 회원에게 관리자 권한을 주거나 해제할 수 있어요</span>
                 </div>
 
                 <div class="designate-row">
                     <input id="designateNicknameInput" type="text" placeholder="SOOP 아이디 또는 닉네임" maxlength="40">
                     <select id="designateRoleSelect" aria-label="지정할 권한">
-                        <option value="member">일반 회원</option>
-                        <option value="admin">관리자</option>
-                        <option value="pending">승인 대기 (해제)</option>
+                        <option value="admin">🛡️ 관리자 지정</option>
+                        <option value="member">👤 일반 회원 (해제)</option>
                     </select>
                     <button id="designateAdminBtn" class="primary-button small-btn" type="button">적용</button>
                 </div>
@@ -850,87 +849,10 @@
             </div>
 
             <div class="modal-buttons">
-                <button id="openApprovalFromProfileBtn" class="primary-button" type="button">✅ 회원 승인</button>
                 <button id="syncRefreshBtn" class="secondary-button" type="button">↻ 새로고침</button>
                 <button id="profileSwitchSoopBtn" class="secondary-button" type="button">🔄 계정 전환</button>
                 <button id="adminLogoutBtn" class="secondary-button" type="button">로그아웃</button>
                 <button id="profileUnlinkBtn" class="delete-button" type="button">연동 해제</button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- ==================== 모달 6-1: 회원 승인 받는 곳 (승인 신청 & 운영자 승인 관리) ==================== -->
-<div id="approvalModal" class="modal" hidden>
-    <div class="modal-content glass-modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="approvalModalTitle">
-        <div class="card-title">
-            <h2 id="approvalModalTitle">✅ 회원 승인</h2>
-            <button id="closeApprovalModal" class="close-button" type="button" aria-label="닫기">✕</button>
-        </div>
-
-        <div id="approvalGuestPanel">
-            <div class="connection-box">
-                <strong>💙 SOOP 로그인 후 승인 신청을 할 수 있어요</strong>
-                <div>SOOP 계정으로 먼저 로그인하시면 일반회원 승인을 신청하고 상태를 확인할 수 있습니다.</div>
-            </div>
-            <div class="modal-buttons">
-                <button id="approvalGuestLoginBtn" class="primary-button" type="button">💙 SOOP 로그인하기 ↗</button>
-            </div>
-        </div>
-
-        <div id="approvalMemberPanel" class="admin-session-panel" hidden>
-            <div class="profile-hero-card">
-                <img id="approvalCardAvatar" class="profile-hero-avatar" src="assets/jerrychu-character.png" alt="SOOP 프로필 이미지" onerror="this.src='assets/jerrychu-character.png'">
-                <div class="profile-hero-info">
-                    <div class="profile-hero-name-row">
-                        <strong id="approvalCardNick">SOOP 회원</strong>
-                        <span id="approvalCardRoleBadge" class="notice-pin-tag">⏳ 승인 대기</span>
-                        <span id="approvalCardSubBadge" class="status-badge sub-nick-badge" hidden>💎 rariruro 구독중</span>
-                    </div>
-                    <div id="approvalCardId" class="profile-hero-id">SOOP ID: -</div>
-                </div>
-            </div>
-
-            <div id="approvalStatusBox" class="connection-box"></div>
-
-            <div id="approvalOwnerSwitchWrap" class="owner-switch-box real-owner-only" hidden>
-                <div class="owner-switch-header">
-                    <span>👑 역할 모드 전환</span>
-                    <button id="approvalOwnerSwitchBtn" class="secondary-button small-btn" type="button">👤 일반회원으로 전환</button>
-                </div>
-            </div>
-
-            <form id="approvalRequestForm" class="stack-form" hidden>
-                <label for="approvalSubNickInput">rariruro(제리츄) 구독 중일 시 구독닉 (선택)</label>
-                <input id="approvalSubNickInput" type="text" placeholder="예: [츄앙]닉네임 (구독 중이면 입력 시 구독닉으로 표시돼요)" maxlength="40">
-                <label for="approvalMessageInput">승인 신청 한마디 (닉네임 · SOOP ID와 함께 전달돼요)</label>
-                <textarea id="approvalMessageInput" rows="3" maxlength="200" placeholder="예: 제리츄 팬입니다! 제이봤·팬아트·문의 이용을 위해 일반회원 승인 부탁드려요 ♡"></textarea>
-                <div class="modal-buttons">
-                    <button id="cancelApprovalRequestBtn" type="button" class="secondary-button" hidden>신청 취소</button>
-                    <button id="submitApprovalRequestBtn" type="submit" class="primary-button">📩 승인 신청하기</button>
-                </div>
-            </form>
-
-            <div id="ownerApprovalPanel" class="member-role-section owner-only" hidden>
-                <div class="member-role-header">
-                    <div class="approval-panel-title-row">
-                        <h3>👑 승인 요청 관리 (운영자 전용)</h3>
-                        <span id="ownerPendingCountBadge" class="status-badge">대기 0명</span>
-                    </div>
-                    <span class="role-hint">회원 승인은 운영자만 진행할 수 있어요</span>
-                </div>
-
-                <div class="designate-row">
-                    <input id="approvalGrantNicknameInput" type="text" placeholder="SOOP 아이디 또는 닉네임" maxlength="40">
-                    <select id="approvalGrantRoleSelect" aria-label="지정할 권한">
-                        <option value="member">일반 회원</option>
-                        <option value="admin">관리자</option>
-                        <option value="pending">승인 대기 (해제)</option>
-                    </select>
-                    <button id="approvalGrantBtn" class="primary-button small-btn" type="button">승인</button>
-                </div>
-
-                <div id="approvalQueueList" class="management-list member-role-list"></div>
             </div>
         </div>
     </div>
@@ -1006,8 +928,8 @@
 
         <div id="inquiryLoginGate" class="login-gate-card compact-gate">
             <div id="inquiryGateIcon" class="login-gate-icon" aria-hidden="true">🔒</div>
-            <h3 id="inquiryGateTitle">로그인 및 회원 승인 후 문의를 남길 수 있어요</h3>
-            <p id="inquiryGateDesc">회원가입 후 운영자가 일반회원으로 지정하면 운영진에게 문의를 보내실 수 있어요 ♡</p>
+            <h3 id="inquiryGateTitle">SOOP 로그인 후 문의를 남길 수 있어요</h3>
+            <p id="inquiryGateDesc">SOOP 계정으로 로그인하면 운영진에게 바로 문의를 보내실 수 있어요 ♡</p>
             <div class="modal-buttons">
                 <button id="closeInquiryGateBtn" class="secondary-button" type="button">닫기</button>
                 <button id="inquiryGoLoginBtn" class="primary-button" type="button">💙 SOOP 로그인하기</button>

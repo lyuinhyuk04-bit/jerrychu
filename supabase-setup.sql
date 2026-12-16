@@ -284,7 +284,7 @@ CREATE TABLE IF NOT EXISTS public.soop_roles (
     sub_nick TEXT NOT NULL DEFAULT '',
     is_subscribed_rariruro BOOLEAN NOT NULL DEFAULT FALSE,
     profile_image TEXT NOT NULL DEFAULT '',
-    role TEXT NOT NULL DEFAULT 'pending' CHECK (role IN ('pending', 'member', 'admin')),
+    role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('pending', 'member', 'admin')),
     request_message TEXT NOT NULL DEFAULT '',
     requested_at TIMESTAMPTZ,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
