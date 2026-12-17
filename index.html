@@ -539,7 +539,19 @@
         <section id="fanartMemberArea" class="glass-card">
             <div class="card-title">
                 <h2>🖼️ 팬아트 갤러리</h2>
-                <span id="fanartCountBadge" class="status-badge">0작품</span>
+                <div class="card-actions">
+                    <span id="soopFanartStatusBadge" class="status-badge">💙 SOOP 팬아트 불러오는 중...</span>
+                    <button id="refreshSoopFanartsBtn" class="mini-pill-button" type="button" title="SOOP 방송국 팬아트 새로고침">↻ SOOP 새로고침</button>
+                    <a id="soopFanartBoardLink" class="mini-pill-button" href="https://ch.sooplive.co.kr/rariruro" target="_blank" rel="noopener">SOOP 게시판 ↗</a>
+                    <span id="fanartCountBadge" class="status-badge">0작품</span>
+                </div>
+            </div>
+            <div class="fanart-toolbar">
+                <div class="filter-pills" id="fanartSourceFilterGroup" role="tablist" aria-label="팬아트 출처 필터">
+                    <button class="filter-pill active" type="button" data-fanart-source="all">전체</button>
+                    <button class="filter-pill" type="button" data-fanart-source="soop">💙 SOOP 방송국</button>
+                    <button class="filter-pill" type="button" data-fanart-source="site">💜 팬페이지 등록</button>
+                </div>
             </div>
             <div id="fanartGrid" class="fanart-grid"></div>
         </section>
@@ -1019,6 +1031,7 @@
         <div id="fanartDetailCommentsMount" class="comments-section"></div>
         <div class="modal-buttons">
             <button id="fanartDetailDeleteBtn" class="delete-button small-btn admin-only" type="button" hidden>삭제</button>
+            <a id="fanartDetailSoopLink" class="primary-button small-btn" href="https://ch.sooplive.co.kr/rariruro" target="_blank" rel="noopener" hidden>💙 SOOP 원본 글 보기 ↗</a>
             <button id="fanartDetailLikeBtn" class="secondary-button" type="button">♡ 좋아요 0</button>
             <button id="closeFanartDetailConfirm" class="primary-button" type="button">닫기</button>
         </div>

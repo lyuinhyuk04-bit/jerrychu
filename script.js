@@ -2617,6 +2617,9 @@ function showPage(pageName, updateHash = true) {
     if (pageName === "apply") {
         setApplyPageMode("list");
     }
+    if (pageName === "fanart") {
+        loadSoopFanarts();
+    }
     Object.entries(pages).forEach(([name, element]) => {
         element.hidden = name !== pageName;
     });
@@ -4503,6 +4506,140 @@ document.getElementById("inquiryForm").addEventListener("submit", async (event) 
 
 let pendingFanartDataUrl = "";
 let activeFanartDetailId = null;
+let activeFanartItem = null;
+let soopFanarts = [];
+let fanartSourceFilter = "all"; // "all" | "soop" | "site"
+let soopFanartMeta = {
+    loaded: false,
+    loading: false,
+    error: "",
+    bbsNo: "",
+    boardName: "팬아트",
+    boardUrl: `https://ch.sooplive.co.kr/${DEFAULT_SOOP_BJ_ID}`
+};
+
+function formatSoopBoardDate(rawDate) {
+    const raw = String(rawDate || "").trim();
+    if (!raw) return "";
+    const parsed = new Date(raw.replace(" ", "T"));
+    if (!Number.isNaN(parsed.getTime())) {
+        return formatShortDate(parsed);
+    }
+    const m = raw.match(/\d{4}[-.](\d{1,2})[-.](\d{1,2})/);
+    if (m) {
+        return `${m[1].padStart(2, "0")}.${m[2].padStart(2, "0")}`;
+    }
+    return raw.slice(0, 10);
+}
+
+function updateSoopFanartStatusUI() {
+    const badge = document.getElementById("soopFanartStatusBadge");
+    const boardLink = document.getElementById("soopFanartBoardLink");
+    const refreshBtn = document.getElementById("refreshSoopFanartsBtn");
+
+    if (boardLink) {
+        boardLink.href = soopFanartMeta.boardUrl || `https://ch.sooplive.co.kr/${DEFAULT_SOOP_BJ_ID}`;
+    }
+    if (refreshBtn) {
+        refreshBtn.disabled = soopFanartMeta.loading;
+        refreshBtn.textContent = soopFanartMeta.loading ? "불러오는 중..." : "↻ SOOP 새로고침";
+    }
+    if (!badge) return;
+
+    if (soopFanartMeta.loading) {
+        badge.textContent = "💙 SOOP 팬아트 불러오는 중...";
+    } else if (soopFanartMeta.error) {
+        badge.textContent = "💙 SOOP 연결 대기 (팬페이지 갤러리 표시 중)";
+    } else if (soopFanartMeta.loaded) {
+        badge.textContent = `💙 SOOP ${soopFanarts.length}작품 연동됨`;
+    } else {
+        badge.textContent = "💙 SOOP 팬아트 대기";
+    }
+}
+
+async function loadSoopFanarts({ force = false } = {}) {
+    if (soopFanartMeta.loading) return;
+    if (soopFanartMeta.loaded && !force) return;
+
+    soopFanartMeta.loading = true;
+    soopFanartMeta.error = "";
+    updateSoopFanartStatusUI();
+
+    const targetBjId = (liveConfig?.soopBjId || CONFIG.SOOP_BJ_ID || DEFAULT_SOOP_BJ_ID).trim() || DEFAULT_SOOP_BJ_ID;
+
+    try {
+        const res = await fetch(`/api/soop/board?bjId=${encodeURIComponent(targetBjId)}`, { cache: "no-store" });
+        const contentType = res.headers.get("content-type") || "";
+        if (!res.ok || !contentType.includes("application/json")) {
+            throw new Error(`HTTP ${res.status}`);
+        }
+        const data = await res.json();
+        if (!data?.ok) {
+            throw new Error(data?.error || "SOOP 게시판 응답 오류");
+        }
+
+        soopFanartMeta.loaded = true;
+        soopFanartMeta.bbsNo = data.bbsNo || "";
+        soopFanartMeta.boardName = data.boardName || "팬아트";
+        soopFanartMeta.boardUrl = data.boardUrl || `https://ch.sooplive.co.kr/${encodeURIComponent(targetBjId)}`;
+
+        if (Array.isArray(data.posts)) {
+            soopFanarts = data.posts.map((post) => ({
+                id: `soop_${post.title_no}`,
+                titleNo: String(post.title_no || ""),
+                source: "soop",
+                author: post.user_nick || "SOOP 회원",
+                authorId: post.user_id || "",
+                authorProfileImage: normalizeClientThumbUrl(post.profile_image || ""),
+                title: post.title_name || "(제목 없음)",
+                imageUrl: normalizeClientThumbUrl(post.thumb || ""),
+                note: post.content_preview || "SOOP 제리츄 방송국 팬아트 게시판 게시글입니다. ♡",
+                date: formatSoopBoardDate(post.reg_date),
+                regDate: post.reg_date || "",
+                url: post.url || `https://ch.sooplive.co.kr/${encodeURIComponent(targetBjId)}/post/${encodeURIComponent(post.title_no)}`,
+                likes: 0
+            }));
+        } else {
+            soopFanarts = [];
+        }
+
+        if (!data.found && data.message) {
+            soopFanartMeta.error = data.message;
+        }
+    } catch (error) {
+        console.warn("SOOP 팬아트 게시판 조회 생략:", error);
+        soopFanartMeta.error = error?.message || "SOOP 게시판 조회 실패";
+    } finally {
+        soopFanartMeta.loading = false;
+        updateSoopFanartStatusUI();
+        renderFanarts();
+    }
+}
+
+function getMergedFanarts() {
+    const siteItems = fanarts.map((item) => ({ ...item, source: "site" }));
+    const soopItems = soopFanarts;
+    if (fanartSourceFilter === "soop") return soopItems;
+    if (fanartSourceFilter === "site") return siteItems;
+    return [...soopItems, ...siteItems];
+}
+
+function updateFanartSourceFilterPills() {
+    const group = document.getElementById("fanartSourceFilterGroup");
+    if (!group) return;
+    const totalAll = soopFanarts.length + fanarts.length;
+    const labels = {
+        all: `전체 (${totalAll})`,
+        soop: `💙 SOOP 방송국 (${soopFanarts.length})`,
+        site: `💜 팬페이지 등록 (${fanarts.length})`
+    };
+    Object.entries(labels).forEach(([key, text]) => {
+        const btn = group.querySelector(`[data-fanart-source="${key}"]`);
+        if (!btn) return;
+        btn.textContent = text;
+        btn.classList.toggle("active", fanartSourceFilter === key);
+    });
+}
 
 function toggleFanartLike(fanart) {
     if (!isMemberLoggedIn()) {
@@ -4573,19 +4710,30 @@ function renderFanarts() {
     const badge = document.getElementById("fanartCountBadge");
     if (!grid || !badge) return;
 
-    badge.textContent = `${fanarts.length}작품`;
+    updateFanartSourceFilterPills();
+    updateSoopFanartStatusUI();
+
+    const list = getMergedFanarts();
+    badge.textContent = `${list.length}작품`;
     grid.innerHTML = "";
 
-    if (fanarts.length === 0) {
+    if (list.length === 0) {
         const empty = document.createElement("div");
         empty.className = "empty-state";
         empty.style.gridColumn = "1 / -1";
-        empty.textContent = "아직 등록된 팬아트가 없어요. 첫 번째 팬아트를 올려주세요! ♡";
+        if (fanartSourceFilter === "soop") {
+            empty.textContent = soopFanartMeta.loading
+                ? "💙 SOOP 방송국 팬아트 게시판을 불러오는 중이에요..."
+                : "SOOP 방송국 '팬아트' 게시판에서 불러온 작품이 아직 없습니다.";
+        } else {
+            empty.textContent = "아직 등록된 팬아트가 없어요. 첫 번째 팬아트를 올려주세요! ♡";
+        }
         grid.appendChild(empty);
         return;
     }
 
-    fanarts.forEach((fanart) => {
+    list.forEach((fanart) => {
+        const isSoop = fanart.source === "soop";
         const card = document.createElement("article");
         card.className = "fanart-card";
 
@@ -4593,11 +4741,30 @@ function renderFanarts() {
         thumbWrap.className = "fanart-thumb-wrap";
         thumbWrap.addEventListener("click", () => openFanartDetailModal(fanart));
 
-        const img = document.createElement("img");
-        img.src = fanart.imageUrl;
-        img.alt = `${fanart.title} - ${fanart.author}`;
-        img.loading = "lazy";
-        thumbWrap.appendChild(img);
+        const srcTag = document.createElement("span");
+        srcTag.className = `fanart-source-tag ${isSoop ? "is-soop" : "is-site"}`;
+        srcTag.textContent = isSoop ? "💙 SOOP" : "💜 팬페이지";
+        thumbWrap.appendChild(srcTag);
+
+        if (fanart.imageUrl) {
+            const img = document.createElement("img");
+            img.src = fanart.imageUrl;
+            img.alt = `${fanart.title} - ${fanart.author}`;
+            img.loading = "lazy";
+            img.referrerPolicy = "no-referrer";
+            img.addEventListener("error", () => {
+                if (!img.dataset.fallbackUsed) {
+                    img.dataset.fallbackUsed = "1";
+                    img.src = "assets/jerrychu-character.png";
+                }
+            });
+            thumbWrap.appendChild(img);
+        } else {
+            const noThumb = document.createElement("div");
+            noThumb.className = "fanart-no-thumb";
+            noThumb.innerHTML = `<span style="font-size:24px;">🎨</span><span>${isSoop ? "SOOP 팬아트 게시글" : "이미지 없음"}</span>`;
+            thumbWrap.appendChild(noThumb);
+        }
 
         const body = document.createElement("div");
         body.className = "fanart-card-body";
@@ -4626,30 +4793,41 @@ function renderFanarts() {
         const actions = document.createElement("div");
         actions.className = "fanart-card-actions";
 
-        const cCount = getCommentCount("fanart", fanart.id);
-        if (cCount > 0) {
-            const cBadge = document.createElement("span");
-            cBadge.className = "comment-count-pill";
-            cBadge.textContent = `💬 ${cCount}`;
-            actions.appendChild(cBadge);
-        }
+        if (isSoop) {
+            const extLink = document.createElement("a");
+            extLink.className = "fanart-soop-pill";
+            extLink.href = fanart.url;
+            extLink.target = "_blank";
+            extLink.rel = "noopener";
+            extLink.textContent = "원본 글 ↗";
+            extLink.addEventListener("click", (event) => event.stopPropagation());
+            actions.appendChild(extLink);
+        } else {
+            const cCount = getCommentCount("fanart", fanart.id);
+            if (cCount > 0) {
+                const cBadge = document.createElement("span");
+                cBadge.className = "comment-count-pill";
+                cBadge.textContent = `💬 ${cCount}`;
+                actions.appendChild(cBadge);
+            }
 
-        const likeBtn = document.createElement("button");
-        likeBtn.type = "button";
-        likeBtn.className = "fanart-like-btn";
-        const liked = likedFanartIds.has(fanart.id);
-        likeBtn.classList.toggle("liked", liked);
-        likeBtn.textContent = `${liked ? "♥" : "♡"} ${fanart.likes || 0}`;
-        likeBtn.addEventListener("click", () => toggleFanartLike(fanart));
-        actions.appendChild(likeBtn);
+            const likeBtn = document.createElement("button");
+            likeBtn.type = "button";
+            likeBtn.className = "fanart-like-btn";
+            const liked = likedFanartIds.has(fanart.id);
+            likeBtn.classList.toggle("liked", liked);
+            likeBtn.textContent = `${liked ? "♥" : "♡"} ${fanart.likes || 0}`;
+            likeBtn.addEventListener("click", () => toggleFanartLike(fanart));
+            actions.appendChild(likeBtn);
 
-        if (isAdmin) {
-            const delBtn = document.createElement("button");
-            delBtn.type = "button";
-            delBtn.className = "delete-button small-btn";
-            delBtn.textContent = "삭제";
-            delBtn.addEventListener("click", () => deleteFanartItem(fanart));
-            actions.appendChild(delBtn);
+            if (isAdmin) {
+                const delBtn = document.createElement("button");
+                delBtn.type = "button";
+                delBtn.className = "delete-button small-btn";
+                delBtn.textContent = "삭제";
+                delBtn.addEventListener("click", () => deleteFanartItem(fanart));
+                actions.appendChild(delBtn);
+            }
         }
 
         footer.append(authorWrap, actions);
@@ -4717,29 +4895,58 @@ function closeFanartUploadModal() {
 }
 
 async function openFanartDetailModal(fanart) {
+    const isSoop = fanart.source === "soop";
     activeFanartDetailId = fanart.id;
+    activeFanartItem = fanart;
     activeCommentEditingId = null;
+
     document.getElementById("fanartDetailTitle").textContent = fanart.title;
     const img = document.getElementById("fanartDetailImg");
-    img.src = fanart.imageUrl;
+    img.referrerPolicy = "no-referrer";
+    img.onerror = () => {
+        if (!img.dataset.fallbackUsed) {
+            img.dataset.fallbackUsed = "1";
+            img.src = "assets/jerrychu-character.png";
+        }
+    };
+    delete img.dataset.fallbackUsed;
+    img.src = fanart.imageUrl || "assets/jerrychu-character.png";
     img.alt = fanart.title;
-    document.getElementById("fanartDetailMeta").textContent = `${fanart.author} · ${fanart.date || ""}`;
+
+    const shownDate = isSoop ? (fanart.regDate || fanart.date || "") : (fanart.date || "");
+    document.getElementById("fanartDetailMeta").textContent = `${fanart.author} · ${shownDate}`;
     mountAuthorAvatar("fanartDetailAuthorAvatar", {
         imageUrl: resolveAuthorAvatar(fanart.authorId, fanart.author, fanart.authorProfileImage),
         nickname: fanart.author || "팬",
         size: "sm"
     });
-    document.getElementById("fanartDetailNote").textContent = fanart.note || "작성된 한마디가 없습니다.";
-    updateFanartDetailLikeButton(fanart);
-    document.getElementById("fanartDetailDeleteBtn").hidden = !isAdmin;
-    renderCommentSection({
-        mountId: "fanartDetailCommentsMount",
-        boardType: "fanart",
-        postId: fanart.id
-    });
+    document.getElementById("fanartDetailNote").textContent = fanart.note || (isSoop ? "SOOP 제리츄 방송국 팬아트 게시판 게시글입니다." : "작성된 한마디가 없습니다.");
+
+    const soopLink = document.getElementById("fanartDetailSoopLink");
+    const likeBtn = document.getElementById("fanartDetailLikeBtn");
+    const delBtn = document.getElementById("fanartDetailDeleteBtn");
+    const commentsMount = document.getElementById("fanartDetailCommentsMount");
+
+    if (soopLink) {
+        soopLink.hidden = !isSoop;
+        if (isSoop) soopLink.href = fanart.url || soopFanartMeta.boardUrl;
+    }
+    if (likeBtn) likeBtn.hidden = isSoop;
+    if (delBtn) delBtn.hidden = isSoop || !isAdmin;
+    if (commentsMount) commentsMount.hidden = isSoop;
+
+    if (!isSoop) {
+        updateFanartDetailLikeButton(fanart);
+        renderCommentSection({
+            mountId: "fanartDetailCommentsMount",
+            boardType: "fanart",
+            postId: fanart.id
+        });
+    }
+
     document.getElementById("fanartDetailModal").hidden = false;
 
-    if (isSupabaseConnected && typeof fanart.id === "number") {
+    if (!isSoop && isSupabaseConnected && typeof fanart.id === "number") {
         await fetchCommentsForPost("fanart", fanart.id);
         if (activeFanartDetailId === fanart.id) {
             renderCommentSection({
@@ -4754,9 +4961,21 @@ async function openFanartDetailModal(fanart) {
 
 function closeFanartDetailModal() {
     activeFanartDetailId = null;
+    activeFanartItem = null;
     activeCommentEditingId = null;
     document.getElementById("fanartDetailModal").hidden = true;
 }
+
+document.getElementById("fanartSourceFilterGroup")?.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-fanart-source]");
+    if (!btn) return;
+    fanartSourceFilter = btn.dataset.fanartSource || "all";
+    renderFanarts();
+});
+
+document.getElementById("refreshSoopFanartsBtn")?.addEventListener("click", () => {
+    loadSoopFanarts({ force: true });
+});
 
 document.getElementById("openFanartUploadBtn").addEventListener("click", openFanartUploadModal);
 document.getElementById("closeFanartUploadModal").addEventListener("click", closeFanartUploadModal);
@@ -5478,6 +5697,7 @@ if (popupParam === "admin") {
     await handleSoopOAuthCallback();
     await refreshCachedSoopUserIfNeeded();
     await initDataLayer();
+    loadSoopFanarts();
     setInterval(() => {
         if (!document.hidden && liveConfig.mode === "auto") {
             refreshLiveStatus();

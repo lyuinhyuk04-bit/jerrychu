@@ -25,6 +25,7 @@ module.exports = async function handler(req, res) {
         authUrl: settings.authUrl,
         tokenProxyUrl: "/api/soop/token",
         liveProxyUrl: "/api/soop/live",
+        boardProxyUrl: "/api/soop/board",
         scope: settings.scope,
         bjId: settings.bjId
     });
