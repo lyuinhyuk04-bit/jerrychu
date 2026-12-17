@@ -6,7 +6,7 @@ const {
     normalizeThumbnailUrl
 } = require("./_shared");
 
-const SOOP_CHAPI_HOSTS = ["chapi.sooplive.com", "chapi.sooplive.co.kr"];
+const SOOP_CHAPI_HOSTS = ["chapi.sooplive.co.kr", "chapi.sooplive.com"];
 const REQUEST_HEADERS = {
     Accept: "application/json, text/plain, */*",
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
@@ -161,7 +161,9 @@ function extractPostThumb(item) {
     }
 
     return (
+        extractImageFromHtmlContent(item.content?.content) ||
         extractImageFromHtmlContent(item.content) ||
+        extractImageFromHtmlContent(item.contents?.content) ||
         extractImageFromHtmlContent(item.contents) ||
         extractImageFromHtmlContent(item.body) ||
         ""
@@ -169,6 +171,11 @@ function extractPostThumb(item) {
 }
 
 function stripHtmlSummary(rawHtml) {
+    if (rawHtml && typeof rawHtml === "object") {
+        const preferredText = String(rawHtml.summary || rawHtml.text_content || "").trim();
+        if (preferredText) return preferredText.slice(0, 180);
+        rawHtml = rawHtml.content || rawHtml.html || "";
+    }
     if (typeof rawHtml !== "string" || !rawHtml) return "";
     return rawHtml
         .replace(/<style[\s\S]*?<\/style>/gi, " ")
@@ -208,9 +215,19 @@ async function fetchBoardPostList(bjId, bbsNo, page, perPage, preferredHost) {
         : SOOP_CHAPI_HOSTS;
 
     for (const host of hosts) {
+        const fullQuery = new URLSearchParams({
+            per_page: String(perPage),
+            start_date: "",
+            end_date: "",
+            field: "title,contents,user_nick,user_id,hashtags",
+            keyword: "",
+            type: "all",
+            order_by: "reg_date",
+            page: String(page)
+        }).toString();
         const urls = [
+            `https://${host}/api/${encodeURIComponent(bjId)}/board/${encodeURIComponent(bbsNo)}?${fullQuery}`,
             `https://${host}/api/${encodeURIComponent(bjId)}/board/${encodeURIComponent(bbsNo)}?per_page=${perPage}&page=${page}&type=all`,
-            `https://${host}/api/${encodeURIComponent(bjId)}/board/${encodeURIComponent(bbsNo)}?page=${page}`,
             `https://${host}/api/${encodeURIComponent(bjId)}/posts?bbs_no=${encodeURIComponent(bbsNo)}&page=${page}`
         ];
 
