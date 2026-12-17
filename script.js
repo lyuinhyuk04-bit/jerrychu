@@ -2205,14 +2205,353 @@ function renderNotices() {
     });
 }
 
+const URL_MATCH_REGEX = /https?:\/\/[^\s<>"'`]+/gi;
+
+function splitUrlWithTrailingPunctuation(rawMatch) {
+    let url = String(rawMatch || "");
+    let trailing = "";
+    while (url.length > 0 && /[.,!?;:)'"\]]$/.test(url)) {
+        const ch = url.slice(-1);
+        if (ch === ")" && (url.match(/\(/g) || []).length >= (url.match(/\)/g) || []).length) {
+            break;
+        }
+        trailing = ch + trailing;
+        url = url.slice(0, -1);
+    }
+    return { url, trailing };
+}
+
+function parseYouTubeStartSeconds(rawTime) {
+    const val = String(rawTime || "").trim();
+    if (!val) return 0;
+    if (/^\d+$/.test(val)) return Number(val);
+    let total = 0;
+    const h = val.match(/(\d+)h/i);
+    const m = val.match(/(\d+)m/i);
+    const s = val.match(/(\d+)s/i);
+    if (h) total += Number(h[1]) * 3600;
+    if (m) total += Number(m[1]) * 60;
+    if (s) total += Number(s[1]);
+    return total;
+}
+
+function parseVideoEmbedInfo(rawUrl) {
+    const clean = String(rawUrl || "").trim();
+    if (!/^https?:\/\//i.test(clean)) return null;
+
+    let parsed;
+    try {
+        parsed = new URL(clean);
+    } catch {
+        return null;
+    }
+    if (!["http:", "https:"].includes(parsed.protocol)) return null;
+
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    const path = parsed.pathname;
+
+    // 1. YouTube (watch, youtu.be, shorts, live, embed)
+    if (host === "youtu.be" || host === "youtube.com" || host === "m.youtube.com" || host === "youtube-nocookie.com") {
+        let videoId = "";
+        if (host === "youtu.be") {
+            videoId = path.replace(/^\/+/, "").split("/")[0] || "";
+        } else if (path === "/watch") {
+            videoId = parsed.searchParams.get("v") || "";
+        } else {
+            const m = path.match(/^\/(?:shorts|live|embed)\/([A-Za-z0-9_-]{6,})/);
+            if (m) videoId = m[1];
+        }
+        if (/^[A-Za-z0-9_-]{6,20}$/.test(videoId)) {
+            const startSec = parseYouTubeStartSeconds(parsed.searchParams.get("t") || parsed.searchParams.get("start"));
+            const embedUrl = startSec > 0
+                ? `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?start=${startSec}`
+                : `https://www.youtube.com/embed/${encodeURIComponent(videoId)}`;
+            return {
+                type: "youtube",
+                label: "▶️ YouTube 영상 바로보기",
+                embedUrl,
+                originalUrl: clean
+            };
+        }
+    }
+
+    // 2. SOOP VOD / Catch / Clip
+    if (host === "vod.sooplive.co.kr" || host === "vod.sooplive.com" || host === "vod.afreecatv.com") {
+        const m = path.match(/\/(?:player|ST)\/(\d+)/i);
+        if (m) {
+            const vodHost = host === "vod.afreecatv.com" ? "vod.sooplive.co.kr" : parsed.hostname;
+            return {
+                type: "soop_vod",
+                label: "🎬 SOOP VOD 바로보기",
+                embedUrl: `https://${vodHost}/player/${encodeURIComponent(m[1])}/embed`,
+                originalUrl: clean
+            };
+        }
+    }
+
+    // 3. SOOP Live (play.sooplive.co.kr/{bjId}/{broadNo})
+    if (host === "play.sooplive.co.kr" || host === "play.sooplive.com") {
+        const m = path.match(/^\/([^/]+)\/(\d+)/);
+        if (m) {
+            return {
+                type: "soop_live",
+                label: "📡 SOOP 생방송 바로보기",
+                embedUrl: `https://${parsed.hostname}/${encodeURIComponent(m[1])}/${encodeURIComponent(m[2])}/embed`,
+                originalUrl: clean
+            };
+        }
+    }
+
+    // 4. 치지직 (chzzk.naver.com/clips/{id} 또는 /video/{id})
+    if (host === "chzzk.naver.com") {
+        const clipMatch = path.match(/^\/clips\/([A-Za-z0-9_-]+)/);
+        if (clipMatch) {
+            return {
+                type: "chzzk",
+                label: "🎬 치지직 클립 바로보기",
+                embedUrl: `https://chzzk.naver.com/embed/clip/${encodeURIComponent(clipMatch[1])}`,
+                originalUrl: clean
+            };
+        }
+        const vidMatch = path.match(/^\/video\/(\d+)/);
+        if (vidMatch) {
+            return {
+                type: "chzzk",
+                label: "🎬 치지직 영상 바로보기",
+                embedUrl: `https://chzzk.naver.com/embed/video/${encodeURIComponent(vidMatch[1])}`,
+                originalUrl: clean
+            };
+        }
+    }
+
+    // 5. Twitch Clips
+    if (host === "clips.twitch.tv" || host === "twitch.tv") {
+        let slug = "";
+        if (host === "clips.twitch.tv") {
+            slug = path.replace(/^\/+/, "").split("/")[0] || "";
+        } else {
+            const m = path.match(/^\/[^/]+\/clip\/([A-Za-z0-9_-]+)/);
+            if (m) slug = m[1];
+        }
+        const parentHost = window.location.hostname || "localhost";
+        if (slug) {
+            return {
+                type: "twitch",
+                label: "🎬 트위치 클립 바로보기",
+                embedUrl: `https://clips.twitch.tv/embed?clip=${encodeURIComponent(slug)}&parent=${encodeURIComponent(parentHost)}`,
+                originalUrl: clean
+            };
+        }
+    }
+
+    // 6. 직접 동영상 파일 (.mp4, .webm, .mov, .m4v, .ogv)
+    if (/\.(mp4|webm|mov|m4v|ogv)(\?|$)/i.test(path)) {
+        return {
+            type: "direct_video",
+            label: "🎥 동영상 바로보기",
+            embedUrl: clean,
+            originalUrl: clean
+        };
+    }
+
+    return {
+        type: "link",
+        label: "🔗 링크 바로가기",
+        embedUrl: "",
+        originalUrl: clean
+    };
+}
+
+function createAutoLinkElement(url, labelText = "") {
+    const a = document.createElement("a");
+    a.className = "auto-link";
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.textContent = labelText || url;
+    return a;
+}
+
+function createVideoEmbedCard(videoInfo) {
+    const card = document.createElement("div");
+    card.className = "auto-video-card";
+
+    const bar = document.createElement("div");
+    bar.className = "auto-video-bar";
+
+    const title = document.createElement("span");
+    title.textContent = videoInfo.label || "🎬 영상 바로보기";
+
+    const ext = document.createElement("a");
+    ext.className = "auto-video-ext";
+    ext.href = videoInfo.originalUrl;
+    ext.target = "_blank";
+    ext.rel = "noopener noreferrer";
+    ext.textContent = "새 창에서 열기 ↗";
+
+    bar.append(title, ext);
+
+    const frame = document.createElement("div");
+    frame.className = "auto-video-frame";
+
+    if (videoInfo.type === "direct_video") {
+        const video = document.createElement("video");
+        video.controls = true;
+        video.playsInline = true;
+        video.preload = "metadata";
+        video.src = videoInfo.embedUrl;
+        frame.appendChild(video);
+    } else {
+        const iframe = document.createElement("iframe");
+        iframe.src = videoInfo.embedUrl;
+        iframe.title = videoInfo.label || "동영상 플레이어";
+        iframe.loading = "lazy";
+        iframe.allowFullscreen = true;
+        iframe.setAttribute("allow", "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen");
+        iframe.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+        frame.appendChild(iframe);
+    }
+
+    card.append(bar, frame);
+    return card;
+}
+
+function appendAutoLinkedTextNodes(parentEl, text, embeddedUrls) {
+    const str = String(text || "");
+    if (!str) return;
+    let lastIndex = 0;
+    URL_MATCH_REGEX.lastIndex = 0;
+    let match;
+    while ((match = URL_MATCH_REGEX.exec(str)) !== null) {
+        if (match.index > lastIndex) {
+            parentEl.appendChild(document.createTextNode(str.slice(lastIndex, match.index)));
+        }
+        const { url, trailing } = splitUrlWithTrailingPunctuation(match[0]);
+        if (url && /^https?:\/\//i.test(url)) {
+            parentEl.appendChild(createAutoLinkElement(url));
+            const info = parseVideoEmbedInfo(url);
+            if (info && info.type !== "link" && embeddedUrls && !embeddedUrls.has(info.embedUrl)) {
+                embeddedUrls.add(info.embedUrl);
+            }
+        } else {
+            parentEl.appendChild(document.createTextNode(match[0]));
+        }
+        if (trailing) {
+            parentEl.appendChild(document.createTextNode(trailing));
+        }
+        lastIndex = match.index + match[0].length;
+    }
+    if (lastIndex < str.length) {
+        parentEl.appendChild(document.createTextNode(str.slice(lastIndex)));
+    }
+}
+
+function renderAutoLinkedTextInto(container, plainText, { allowVideoEmbed = true } = {}) {
+    if (!container) return;
+    container.innerHTML = "";
+    const text = String(plainText || "");
+    if (!text) return;
+
+    const embeddedOrder = [];
+    const seenEmbeds = new Set();
+    const str = text;
+    let lastIndex = 0;
+    URL_MATCH_REGEX.lastIndex = 0;
+    let match;
+
+    while ((match = URL_MATCH_REGEX.exec(str)) !== null) {
+        if (match.index > lastIndex) {
+            container.appendChild(document.createTextNode(str.slice(lastIndex, match.index)));
+        }
+        const { url, trailing } = splitUrlWithTrailingPunctuation(match[0]);
+        if (url && /^https?:\/\//i.test(url)) {
+            container.appendChild(createAutoLinkElement(url));
+            if (allowVideoEmbed) {
+                const info = parseVideoEmbedInfo(url);
+                if (info && info.type !== "link" && !seenEmbeds.has(info.embedUrl)) {
+                    seenEmbeds.add(info.embedUrl);
+                    embeddedOrder.push(info);
+                }
+            }
+        } else {
+            container.appendChild(document.createTextNode(match[0]));
+        }
+        if (trailing) {
+            container.appendChild(document.createTextNode(trailing));
+        }
+        lastIndex = match.index + match[0].length;
+    }
+    if (lastIndex < str.length) {
+        container.appendChild(document.createTextNode(str.slice(lastIndex)));
+    }
+
+    embeddedOrder.forEach((info) => {
+        container.appendChild(createVideoEmbedCard(info));
+    });
+}
+
+function enhanceRichHtmlWithMedia(container, { allowVideoEmbed = true } = {}) {
+    if (!container) return;
+
+    // 1. 일반 텍스트 노드 안의 URL을 클릭 가능한 링크로 변환
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    const textNodes = [];
+    let curr;
+    while ((curr = walker.nextNode())) {
+        const parentTag = curr.parentElement?.tagName?.toUpperCase() || "";
+        if (["A", "SCRIPT", "STYLE", "CODE", "PRE", "TEXTAREA", "IFRAME", "VIDEO"].includes(parentTag)) continue;
+        if (curr.textContent && /https?:\/\//i.test(curr.textContent)) {
+            textNodes.push(curr);
+        }
+    }
+    textNodes.forEach((tNode) => {
+        const frag = document.createDocumentFragment();
+        appendAutoLinkedTextNodes(frag, tNode.textContent, null);
+        tNode.parentNode?.replaceChild(frag, tNode);
+    });
+
+    // 2. 모든 링크에 새 창 속성·스타일 부여 및 영상 링크면 바로보기 플레이어 삽입
+    const seenEmbeds = new Set();
+    const anchors = Array.from(container.querySelectorAll("a[href]"));
+    anchors.forEach((a) => {
+        const href = (a.getAttribute("href") || "").trim();
+        if (!/^https?:\/\//i.test(href)) return;
+        a.classList.add("auto-link");
+        a.setAttribute("target", "_blank");
+        a.setAttribute("rel", "noopener noreferrer");
+
+        if (!allowVideoEmbed) return;
+        const info = parseVideoEmbedInfo(href);
+        if (!info || info.type === "link" || seenEmbeds.has(info.embedUrl)) return;
+        seenEmbeds.add(info.embedUrl);
+
+        const embedCard = createVideoEmbedCard(info);
+        const hostCard = a.closest(".jb-embedded-card");
+        if (hostCard) {
+            hostCard.appendChild(embedCard);
+        } else {
+            const blockHost = a.closest("p, div, li, blockquote");
+            if (blockHost && blockHost.parentNode && blockHost !== container) {
+                blockHost.parentNode.insertBefore(embedCard, blockHost.nextSibling);
+            } else if (a.parentNode) {
+                a.parentNode.insertBefore(embedCard, a.nextSibling);
+            }
+        }
+    });
+}
+
 function openNoticeDetail(notice) {
     document.getElementById("noticeDetailTitle").textContent = notice.title;
     document.getElementById("noticeDetailDate").textContent = `작성일: ${notice.date}`;
-    document.getElementById("noticeDetailContent").textContent = notice.content;
+    const contentEl = document.getElementById("noticeDetailContent");
+    contentEl.style.whiteSpace = "pre-wrap";
+    renderAutoLinkedTextInto(contentEl, notice.content || "", { allowVideoEmbed: true });
     document.getElementById("noticeDetailModal").hidden = false;
 }
 
 function closeNoticeDetailModal() {
+    const contentEl = document.getElementById("noticeDetailContent");
+    if (contentEl) contentEl.innerHTML = "";
     document.getElementById("noticeDetailModal").hidden = true;
 }
 
@@ -2794,7 +3133,22 @@ function showPickedResult(app, isRolling = false) {
     document.getElementById("pickedCategoryBadge").textContent = app.category || "제이봤";
     document.getElementById("pickedAuthorDate").textContent = `${app.name} · ${app.date}`;
     document.getElementById("pickedTitle").textContent = app.title;
-    document.getElementById("pickedContent").textContent = app.content;
+    const pickedContentEl = document.getElementById("pickedContent");
+    if (isRolling) {
+        pickedContentEl.textContent = app.content || "";
+    } else if (app.contentHtml) {
+        pickedContentEl.innerHTML = "";
+        pickedContentEl.style.whiteSpace = "normal";
+        const tpl = document.createElement("template");
+        tpl.innerHTML = app.contentHtml;
+        Array.from(tpl.content.childNodes).forEach((child) => {
+            pickedContentEl.appendChild(sanitizeJeybotNode(child));
+        });
+        enhanceRichHtmlWithMedia(pickedContentEl, { allowVideoEmbed: true });
+    } else {
+        pickedContentEl.style.whiteSpace = "pre-wrap";
+        renderAutoLinkedTextInto(pickedContentEl, app.content || "", { allowVideoEmbed: true });
+    }
 
     const pickBtn = document.getElementById("randomPickButton");
     const deleteBtn = document.getElementById("deletePickedButton");
@@ -2872,6 +3226,8 @@ function closeRandomDrawModal() {
         clearInterval(randomRollTimer);
         randomRollTimer = null;
     }
+    const pickedContentEl = document.getElementById("pickedContent");
+    if (pickedContentEl) pickedContentEl.innerHTML = "";
     document.getElementById("randomDrawModal").hidden = true;
 }
 
@@ -3372,7 +3728,7 @@ function renderCommentSection({ mountId, boardType, postId }) {
             } else {
                 const body = document.createElement("div");
                 body.className = "comment-item-body";
-                body.textContent = comment.content || "";
+                renderAutoLinkedTextInto(body, comment.content || "", { allowVideoEmbed: true });
                 item.appendChild(body);
             }
 
@@ -3476,9 +3832,10 @@ async function openJbPostDetailModal(app, originalIndex) {
         Array.from(tpl.content.childNodes).forEach((child) => {
             bodyEl.appendChild(sanitizeJeybotNode(child));
         });
+        enhanceRichHtmlWithMedia(bodyEl, { allowVideoEmbed: true });
     } else {
         bodyEl.style.whiteSpace = "pre-wrap";
-        bodyEl.textContent = app.content || "";
+        renderAutoLinkedTextInto(bodyEl, app.content || "", { allowVideoEmbed: true });
     }
 
     const delBtn = document.getElementById("jbPostDetailDeleteBtn");
@@ -3509,6 +3866,8 @@ async function openJbPostDetailModal(app, originalIndex) {
 function closeJbPostDetailModal() {
     activeJbPostDetailIdx = -1;
     activeCommentEditingId = null;
+    const bodyEl = document.getElementById("jbPostDetailBody");
+    if (bodyEl) bodyEl.innerHTML = "";
     document.getElementById("jbPostDetailModal").hidden = true;
 }
 
@@ -4197,19 +4556,28 @@ function initJeybotEditor() {
         const previewBody = document.getElementById("applyPreviewBody");
         previewBody.innerHTML = "";
         if (editorEl.childNodes.length > 0 && (extractEditorPlainText(editorEl) || editorEl.querySelector("img"))) {
+            previewBody.style.whiteSpace = "normal";
             Array.from(editorEl.childNodes).forEach((child) => previewBody.appendChild(sanitizeJeybotNode(child)));
+            enhanceRichHtmlWithMedia(previewBody, { allowVideoEmbed: true });
         } else {
-            previewBody.textContent = document.getElementById("applyContent").value.trim() || "(작성된 내용이 없습니다.)";
+            previewBody.style.whiteSpace = "pre-wrap";
+            renderAutoLinkedTextInto(previewBody, document.getElementById("applyContent").value.trim() || "(작성된 내용이 없습니다.)", { allowVideoEmbed: true });
         }
         document.getElementById("applyPreviewModal").hidden = false;
     });
     document.getElementById("closeApplyPreviewModal")?.addEventListener("click", () => {
+        const previewBody = document.getElementById("applyPreviewBody");
+        if (previewBody) previewBody.innerHTML = "";
         document.getElementById("applyPreviewModal").hidden = true;
     });
     document.getElementById("closeApplyPreviewConfirm")?.addEventListener("click", () => {
+        const previewBody = document.getElementById("applyPreviewBody");
+        if (previewBody) previewBody.innerHTML = "";
         document.getElementById("applyPreviewModal").hidden = true;
     });
     document.getElementById("applyPreviewSubmitBtn")?.addEventListener("click", () => {
+        const previewBody = document.getElementById("applyPreviewBody");
+        if (previewBody) previewBody.innerHTML = "";
         document.getElementById("applyPreviewModal").hidden = true;
         document.getElementById("applyForm").requestSubmit();
     });
@@ -4920,7 +5288,15 @@ async function openFanartDetailModal(fanart) {
         nickname: fanart.author || "팬",
         size: "sm"
     });
-    document.getElementById("fanartDetailNote").textContent = fanart.note || (isSoop ? "SOOP 제리츄 방송국 팬아트 게시판 게시글입니다." : "작성된 한마디가 없습니다.");
+    const noteEl = document.getElementById("fanartDetailNote");
+    if (noteEl) {
+        noteEl.style.whiteSpace = "pre-wrap";
+        renderAutoLinkedTextInto(
+            noteEl,
+            fanart.note || (isSoop ? "SOOP 제리츄 방송국 팬아트 게시판 게시글입니다." : "작성된 한마디가 없습니다."),
+            { allowVideoEmbed: true }
+        );
+    }
 
     const soopLink = document.getElementById("fanartDetailSoopLink");
     const likeBtn = document.getElementById("fanartDetailLikeBtn");
@@ -4963,6 +5339,8 @@ function closeFanartDetailModal() {
     activeFanartDetailId = null;
     activeFanartItem = null;
     activeCommentEditingId = null;
+    const noteEl = document.getElementById("fanartDetailNote");
+    if (noteEl) noteEl.innerHTML = "";
     document.getElementById("fanartDetailModal").hidden = true;
 }
 
