@@ -1798,6 +1798,123 @@ body.is-popup-window .page {
     margin: 14px auto;
 }
 
+/* SOOP 방송국 iframe 임베드 모드 (?embed=1 / ?embed=schedule) */
+.embed-open-pc-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 7px 13px;
+    border-radius: 999px;
+    border: 1px solid rgba(154, 224, 255, 0.58);
+    background: linear-gradient(120deg, rgba(112, 192, 255, 0.34), rgba(176, 134, 255, 0.34));
+    color: #fff;
+    text-decoration: none;
+    font-size: 12px;
+    font-weight: 800;
+    white-space: nowrap;
+    box-shadow: 0 0 12px rgba(138, 212, 255, 0.32);
+    transition: all 0.2s ease;
+}
+
+.embed-open-pc-button:hover {
+    transform: translateY(-1px);
+    background: linear-gradient(120deg, rgba(126, 206, 255, 0.55), rgba(192, 152, 255, 0.52));
+    box-shadow: 0 0 18px rgba(170, 220, 255, 0.58);
+}
+
+body.is-embed .topbar {
+    padding: 8px 14px;
+    gap: 8px;
+}
+
+body.is-embed .topbar-left {
+    gap: 10px;
+}
+
+body.is-embed .brand {
+    font-size: 16px;
+    gap: 8px;
+}
+
+body.is-embed .brand-avatar {
+    width: 28px;
+    height: 28px;
+}
+
+body.is-embed .navigation {
+    gap: 5px;
+}
+
+body.is-embed .navigation a,
+body.is-embed .inquiry-nav-button,
+body.is-embed .soop-login-button,
+body.is-embed .admin-pill {
+    padding: 6px 11px;
+    font-size: 12px;
+}
+
+body.is-embed .page {
+    width: 97%;
+    margin: 12px auto 6px;
+}
+
+body.is-embed .home-layout {
+    min-height: auto;
+    grid-template-columns: minmax(255px, 360px) 1fr;
+    gap: 14px;
+}
+
+body.is-embed .glass-card {
+    padding: 14px 16px;
+    border-radius: 18px;
+}
+
+body.is-embed .slogan {
+    font-size: clamp(20px, 2.8vw, 27px);
+}
+
+body.is-embed .calendar-cell {
+    min-height: 58px;
+    padding: 6px 4px;
+}
+
+body.is-embed footer {
+    margin-top: 14px;
+    padding: 12px 14px;
+    font-size: 11.5px;
+}
+
+@media (max-width: 860px) {
+    body.is-embed .home-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* 일정표 단독 임베드 모드 (?embed=schedule) */
+body.is-embed-schedule .navigation,
+body.is-embed-schedule #openInquiryModalBtn,
+body.is-embed-schedule #soopAuthButton,
+body.is-embed-schedule #adminAuthButton,
+body.is-embed-schedule footer,
+body.is-embed-schedule #schedulePage .page-heading,
+body.is-embed-schedule #schedulePage .schedule-page-stack > section:nth-child(2) {
+    display: none !important;
+}
+
+body.is-embed-schedule .topbar {
+    justify-content: space-between;
+}
+
+body.is-embed-schedule .page {
+    width: 98%;
+    margin: 10px auto 12px;
+}
+
+body.is-embed-schedule .schedule-page-stack {
+    gap: 0;
+}
+
 /* 로그인 필요 안내 카드 */
 .login-gate-card {
     padding: 42px 22px;

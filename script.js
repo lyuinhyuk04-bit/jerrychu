@@ -15,8 +15,12 @@ const OWNER_VIEW_MODE_KEY = "jerrychu_owner_view_mode";
 const MIGRATION_BACKUP_KEY = "jerrychu_pending_migration_v1";
 const OWNER_SOOP_IDS = new Set(["rariruro", "ninhyuk2007"]);
 const OWNER_SOOP_NICKS = new Set(["제리츄", "kain2", "[츄앙]kain2"]);
-const popupParam = new URLSearchParams(window.location.search).get("popup");
+const urlParams = new URLSearchParams(window.location.search);
+const popupParam = urlParams.get("popup");
 const isPopupWindow = popupParam === "1" || popupParam === "login" || popupParam === "admin";
+const embedParam = (urlParams.get("embed") || "").trim().toLowerCase();
+const isEmbedMode = Boolean(embedParam && embedParam !== "0" && embedParam !== "false");
+const isEmbedScheduleOnly = embedParam === "schedule";
 
 const CONFIG = window.JERRYCHU_CONFIG || {};
 const today = new Date();
@@ -2951,7 +2955,33 @@ const pages = {
     login: document.getElementById("loginPage")
 };
 
+function updateEmbedFullPcLink(activePage = "home") {
+    const fullPcBtn = document.getElementById("openFullPcBtn");
+    if (!fullPcBtn) return;
+    fullPcBtn.hidden = !isEmbedMode;
+    if (!isEmbedMode) return;
+
+    const cleanParams = new URLSearchParams(window.location.search);
+    cleanParams.delete("embed");
+    cleanParams.delete("popup");
+    const queryStr = cleanParams.toString();
+    const hashStr = activePage && activePage !== "home" ? `#${activePage}` : "";
+    fullPcBtn.href = `${window.location.origin}${window.location.pathname}${queryStr ? `?${queryStr}` : ""}${hashStr}`;
+}
+
+function initEmbedMode() {
+    if (!isEmbedMode) return;
+    document.body.classList.add("is-embed");
+    if (isEmbedScheduleOnly) {
+        document.body.classList.add("is-embed-schedule");
+    }
+    updateEmbedFullPcLink(isEmbedScheduleOnly ? "schedule" : getInitialPageFromUrl());
+}
+
 function showPage(pageName, updateHash = true) {
+    if (isEmbedScheduleOnly) {
+        pageName = "schedule";
+    }
     if (!pages[pageName]) return;
     if (pageName === "apply") {
         setApplyPageMode("list");
@@ -2967,16 +2997,23 @@ function showPage(pageName, updateHash = true) {
         link.classList.toggle("active", link.dataset.page === pageName);
     });
 
+    updateEmbedFullPcLink(pageName);
+
     if (updateHash && window.history?.replaceState) {
         const nextHash = pageName === "home" ? "" : `#${pageName}`;
         const nextUrl = `${window.location.pathname}${window.location.search}${nextHash}`;
         window.history.replaceState(null, "", nextUrl);
     }
 
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (!isEmbedMode) {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    } else {
+        window.scrollTo({ top: 0 });
+    }
 }
 
 function getInitialPageFromUrl() {
+    if (isEmbedScheduleOnly) return "schedule";
     const queryPage = new URLSearchParams(window.location.search).get("page");
     if (queryPage && pages[queryPage]) return queryPage;
     const hashPage = window.location.hash.replace(/^#/, "");
@@ -5681,6 +5718,17 @@ function buildSoopOAuthAuthorizeUrl(state) {
 }
 
 async function startSoopOAuthLogin() {
+    if (isEmbedMode || window.self !== window.top) {
+        const loginTabUrl = `${window.location.origin}${window.location.pathname}?page=login`;
+        const win = window.open(loginTabUrl, "_blank", "noopener");
+        if (!win) {
+            showToast("iframe 안에서는 로그인 창이 차단될 수 있어요. 오른쪽 위 'PC 화면 ↗'으로 열어 로그인해 주세요!");
+        } else {
+            showToast("SOOP 로그인 창을 새 탭에서 열었습니다! 로그인 후 새로고침해 주세요.");
+        }
+        return;
+    }
+
     if (!isSoopOAuthConfigured()) {
         await loadSoopServerConfig();
     }
@@ -6015,6 +6063,7 @@ document.getElementById("closePopupWindowBtn").addEventListener("click", () => {
 });
 
 initPopupWindowMode();
+initEmbedMode();
 
 /* ==============================
    15. 초기 실행
