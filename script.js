@@ -5797,17 +5797,104 @@ function renderKarmaSelectors() {
     updateKarmaSummaryUI();
 }
 
+function getKarmaAuthorGroupKey(item) {
+    const nick = String(item?.authorNick || "").trim().toLowerCase();
+    const id = String(item?.authorId || "").trim().toLowerCase();
+    if (nick && nick !== "soop 회원") return `nick:${nick}`;
+    if (id) return `id:${id}`;
+    return `nick:${nick || "guest"}`;
+}
+
+function buildKarmaRequestEntryElement(item, indexInGroup, totalInGroup) {
+    const entry = document.createElement("div");
+    entry.className = "karma-request-entry";
+    if (item.status === "done") {
+        entry.classList.add("is-done");
+    }
+
+    const rowMain = document.createElement("div");
+    rowMain.className = "karma-request-entry-main";
+
+    const comboWrap = document.createElement("div");
+    comboWrap.className = "karma-request-body";
+
+    if (totalInGroup > 1) {
+        const orderBadge = document.createElement("span");
+        orderBadge.className = "karma-entry-index";
+        orderBadge.textContent = `${indexInGroup + 1}`;
+        comboWrap.appendChild(orderBadge);
+    }
+
+    const hairChip = document.createElement("span");
+    hairChip.className = "karma-choice-chip is-hair";
+    hairChip.textContent = `헤어 ${item.hairLabel || item.hairId}`;
+
+    const plusSpan = document.createElement("span");
+    plusSpan.className = "karma-choice-plus";
+    plusSpan.textContent = "+";
+
+    const outfitChip = document.createElement("span");
+    outfitChip.className = "karma-choice-chip is-outfit";
+    outfitChip.textContent = `의상 ${item.outfitLabel || item.outfitId}`;
+
+    comboWrap.append(hairChip, plusSpan, outfitChip);
+
+    const actionsWrap = document.createElement("div");
+    actionsWrap.className = "karma-request-actions";
+
+    if (totalInGroup > 1) {
+        const itemTime = document.createElement("span");
+        itemTime.className = "karma-request-time";
+        itemTime.textContent = formatShortDate(item.createdAt);
+        actionsWrap.appendChild(itemTime);
+    }
+
+    const statusBadge = document.createElement("span");
+    statusBadge.className = `karma-status-pill ${item.status === "done" ? "is-done" : "is-pending"}`;
+    statusBadge.textContent = item.status === "done" ? "적용 완료" : "신청 접수";
+    actionsWrap.appendChild(statusBadge);
+
+    if (isAdmin) {
+        const toggleBtn = document.createElement("button");
+        toggleBtn.type = "button";
+        toggleBtn.className = "ghost-button small-btn";
+        toggleBtn.textContent = item.status === "done" ? "대기로" : "완료 처리";
+        toggleBtn.addEventListener("click", () => toggleKarmaRequestStatus(item.id));
+        actionsWrap.appendChild(toggleBtn);
+    }
+
+    if (canManageKarmaRequest(item)) {
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "delete-button small-btn";
+        delBtn.textContent = "삭제";
+        delBtn.addEventListener("click", () => deleteKarmaRequest(item.id));
+        actionsWrap.appendChild(delBtn);
+    }
+
+    rowMain.append(comboWrap, actionsWrap);
+    entry.appendChild(rowMain);
+
+    if (item.note) {
+        const noteEl = document.createElement("p");
+        noteEl.className = "karma-request-note";
+        noteEl.textContent = item.note;
+        entry.appendChild(noteEl);
+    }
+
+    return entry;
+}
+
 function renderKarmaRequests() {
     const list = document.getElementById("karmaRequestList");
     const countBadge = document.getElementById("karmaRequestCountBadge");
     if (!list) return;
 
-    if (countBadge) {
-        countBadge.textContent = `총 ${karmaRequests.length}건`;
-    }
-
     list.innerHTML = "";
     if (!karmaRequests.length) {
+        if (countBadge) {
+            countBadge.textContent = "총 0건";
+        }
         const empty = document.createElement("div");
         empty.className = "karma-empty-state";
         empty.textContent = "아직 신청된 방셀 세트가 없습니다. 첫 번째 헤어 + 의상 세트를 신청해 보세요 ♡";
@@ -5816,11 +5903,42 @@ function renderKarmaRequests() {
     }
 
     const sorted = [...karmaRequests].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    const groupMap = new Map();
 
     sorted.forEach((item) => {
+        const key = getKarmaAuthorGroupKey(item);
+        if (!groupMap.has(key)) {
+            groupMap.set(key, {
+                key,
+                authorId: item.authorId || "",
+                authorNick: item.authorNick || "SOOP 회원",
+                authorProfileImage: item.authorProfileImage || "",
+                latestAt: item.createdAt,
+                items: []
+            });
+        }
+        const group = groupMap.get(key);
+        if (!group.authorProfileImage && item.authorProfileImage) {
+            group.authorProfileImage = item.authorProfileImage;
+        }
+        if (!group.authorId && item.authorId) {
+            group.authorId = item.authorId;
+        }
+        group.items.push(item);
+    });
+
+    const groups = Array.from(groupMap.values());
+    if (countBadge) {
+        countBadge.textContent = groups.length < karmaRequests.length
+            ? `총 ${karmaRequests.length}건 (${groups.length}명)`
+            : `총 ${karmaRequests.length}건`;
+    }
+
+    groups.forEach((group) => {
         const card = document.createElement("article");
         card.className = "karma-request-item";
-        if (item.status === "done") {
+        const allDone = group.items.every((entry) => entry.status === "done");
+        if (allDone) {
             card.classList.add("is-done");
         }
 
@@ -5830,72 +5948,48 @@ function renderKarmaRequests() {
         const authorWrap = document.createElement("div");
         authorWrap.className = "karma-request-author";
         const avatar = createSoopAvatarElement({
-            imageUrl: resolveAuthorAvatar(item.authorId, item.authorNick, item.authorProfileImage),
-            nickname: item.authorNick || "SOOP 회원",
+            imageUrl: resolveAuthorAvatar(group.authorId, group.authorNick, group.authorProfileImage),
+            nickname: group.authorNick || "SOOP 회원",
             size: 30
         });
         const authorName = document.createElement("strong");
-        authorName.textContent = item.authorNick || "SOOP 회원";
+        authorName.textContent = group.authorNick || "SOOP 회원";
+
+        authorWrap.append(avatar, authorName);
+
+        if (group.items.length > 1) {
+            const groupCountPill = document.createElement("span");
+            groupCountPill.className = "karma-group-count-pill";
+            groupCountPill.textContent = `${group.items.length}세트 신청`;
+            authorWrap.appendChild(groupCountPill);
+        }
 
         const timeEl = document.createElement("span");
         timeEl.className = "karma-request-time";
-        timeEl.textContent = formatShortDate(item.createdAt);
+        timeEl.textContent = formatShortDate(group.latestAt);
+        authorWrap.appendChild(timeEl);
 
-        authorWrap.append(avatar, authorName, timeEl);
+        head.appendChild(authorWrap);
 
-        const rightControls = document.createElement("div");
-        rightControls.className = "karma-request-actions";
-
-        const statusBadge = document.createElement("span");
-        statusBadge.className = `karma-status-pill ${item.status === "done" ? "is-done" : "is-pending"}`;
-        statusBadge.textContent = item.status === "done" ? "적용 완료" : "신청 접수";
-        rightControls.appendChild(statusBadge);
-
-        if (isAdmin) {
-            const toggleBtn = document.createElement("button");
-            toggleBtn.type = "button";
-            toggleBtn.className = "ghost-button small-btn";
-            toggleBtn.textContent = item.status === "done" ? "대기로" : "완료 처리";
-            toggleBtn.addEventListener("click", () => toggleKarmaRequestStatus(item.id));
-            rightControls.appendChild(toggleBtn);
+        if (group.items.length > 1 && group.items.every((entry) => canManageKarmaRequest(entry))) {
+            const headActions = document.createElement("div");
+            headActions.className = "karma-request-actions";
+            const deleteAllBtn = document.createElement("button");
+            deleteAllBtn.type = "button";
+            deleteAllBtn.className = "delete-button small-btn";
+            deleteAllBtn.textContent = "전체 삭제";
+            deleteAllBtn.addEventListener("click", () => deleteKarmaRequestGroup(group));
+            headActions.appendChild(deleteAllBtn);
+            head.appendChild(headActions);
         }
 
-        if (canManageKarmaRequest(item)) {
-            const delBtn = document.createElement("button");
-            delBtn.type = "button";
-            delBtn.className = "delete-button small-btn";
-            delBtn.textContent = "삭제";
-            delBtn.addEventListener("click", () => deleteKarmaRequest(item.id));
-            rightControls.appendChild(delBtn);
-        }
+        const sublist = document.createElement("div");
+        sublist.className = "karma-request-sublist";
+        group.items.forEach((item, idx) => {
+            sublist.appendChild(buildKarmaRequestEntryElement(item, idx, group.items.length));
+        });
 
-        head.append(authorWrap, rightControls);
-
-        const body = document.createElement("div");
-        body.className = "karma-request-body";
-
-        const hairChip = document.createElement("span");
-        hairChip.className = "karma-choice-chip is-hair";
-        hairChip.textContent = `헤어 ${item.hairLabel || item.hairId}`;
-
-        const plusSpan = document.createElement("span");
-        plusSpan.className = "karma-choice-plus";
-        plusSpan.textContent = "+";
-
-        const outfitChip = document.createElement("span");
-        outfitChip.className = "karma-choice-chip is-outfit";
-        outfitChip.textContent = `의상 ${item.outfitLabel || item.outfitId}`;
-
-        body.append(hairChip, plusSpan, outfitChip);
-        card.append(head, body);
-
-        if (item.note) {
-            const noteEl = document.createElement("p");
-            noteEl.className = "karma-request-note";
-            noteEl.textContent = item.note;
-            card.appendChild(noteEl);
-        }
-
+        card.append(head, sublist);
         list.appendChild(card);
     });
 }
@@ -5954,6 +6048,36 @@ async function deleteKarmaRequest(requestId) {
     saveLocal(KARMA_REQUESTS_KEY, karmaRequests);
     renderKarmaRequests();
     showToast("방셀 신청이 삭제되었습니다.");
+}
+
+async function deleteKarmaRequestGroup(group) {
+    if (!group || !Array.isArray(group.items) || !group.items.length) return;
+    if (!group.items.every((item) => canManageKarmaRequest(item))) {
+        showToast("본인이 작성한 방셀 신청만 삭제할 수 있습니다.");
+        return;
+    }
+    if (!confirm(`${group.authorNick || "회원"}님의 방셀 신청 ${group.items.length}건을 모두 삭제할까요?`)) {
+        return;
+    }
+
+    const ids = group.items.map((item) => item.id);
+    if (isSupabaseConnected && supabaseClient) {
+        const { error } = await supabaseClient
+            .from("karma_requests")
+            .delete()
+            .in("id", ids);
+        if (error) {
+            console.error("방셀 일괄 삭제 오류:", error);
+            showToast("전체 삭제 반영 실패 (Supabase)");
+            return;
+        }
+    }
+
+    const idSet = new Set(ids);
+    karmaRequests = karmaRequests.filter((item) => !idSet.has(item.id));
+    saveLocal(KARMA_REQUESTS_KEY, karmaRequests);
+    renderKarmaRequests();
+    showToast("방셀 신청이 모두 삭제되었습니다.");
 }
 
 document.getElementById("karmaResetSelectBtn")?.addEventListener("click", () => {
