@@ -5918,51 +5918,71 @@ function buildKarmaSetTokenElement(item) {
     const outfitText = item.outfitLabel || item.outfitId || "";
     const comboText = `${hairText} + ${outfitText}`;
 
-    const hairBadge = document.createElement("span");
-    hairBadge.className = "karma-hair-tag";
-    hairBadge.textContent = hairText;
+    const stack = document.createElement("span");
+    stack.className = "karma-set-stack";
 
-    const plusMark = document.createElement("span");
-    plusMark.className = "karma-token-plus";
-    plusMark.textContent = "+";
+    const hairRow = document.createElement("span");
+    hairRow.className = "karma-set-hair-row";
+    const hairPrefix = document.createElement("span");
+    hairPrefix.className = "karma-set-prefix";
+    hairPrefix.textContent = "헤어";
+    const hairVal = document.createElement("span");
+    hairVal.className = "karma-hair-tag";
+    hairVal.textContent = hairText;
+    hairRow.append(hairPrefix, hairVal);
 
-    const outfitSpan = document.createElement("span");
-    outfitSpan.className = "karma-outfit-tag";
-    outfitSpan.textContent = outfitText;
+    const outfitRow = document.createElement("span");
+    outfitRow.className = "karma-set-outfit-row";
+    const outfitPrefix = document.createElement("span");
+    outfitPrefix.className = "karma-set-prefix";
+    outfitPrefix.textContent = "의상";
+    const outfitVal = document.createElement("span");
+    outfitVal.className = "karma-outfit-tag";
+    outfitVal.textContent = outfitText;
+    outfitRow.append(outfitPrefix, outfitVal);
+
+    stack.append(hairRow, outfitRow);
+    token.appendChild(stack);
 
     if (item.note) {
         token.title = `${comboText} · 메모: ${item.note}`;
     } else {
         token.title = item.status === "done" ? `${comboText} (적용 완료)` : comboText;
     }
-    token.append(hairBadge, plusMark, outfitSpan);
 
-    if (item.status === "done") {
-        const doneTag = document.createElement("span");
-        doneTag.className = "karma-set-done-mark";
-        doneTag.textContent = "완료";
-        token.appendChild(doneTag);
-    }
+    if (item.status === "done" || isAdmin || canManageKarmaRequest(item)) {
+        const tokenTools = document.createElement("span");
+        tokenTools.className = "karma-token-tools";
 
-    if (isAdmin) {
-        const toggleBtn = document.createElement("button");
-        toggleBtn.type = "button";
-        toggleBtn.className = "karma-inline-btn";
-        toggleBtn.title = item.status === "done" ? "대기로 변경" : "완료 처리";
-        toggleBtn.textContent = item.status === "done" ? "↺" : "✓";
-        toggleBtn.addEventListener("click", () => toggleKarmaRequestStatus(item.id));
-        token.appendChild(toggleBtn);
-    }
+        if (item.status === "done") {
+            const doneTag = document.createElement("span");
+            doneTag.className = "karma-set-done-mark";
+            doneTag.textContent = "완료";
+            tokenTools.appendChild(doneTag);
+        }
 
-    if (canManageKarmaRequest(item)) {
-        const delBtn = document.createElement("button");
-        delBtn.type = "button";
-        delBtn.className = "karma-inline-btn is-del";
-        delBtn.title = `${comboText} 삭제`;
-        delBtn.setAttribute("aria-label", `${comboText} 삭제`);
-        delBtn.textContent = "×";
-        delBtn.addEventListener("click", () => deleteKarmaRequest(item.id));
-        token.appendChild(delBtn);
+        if (isAdmin) {
+            const toggleBtn = document.createElement("button");
+            toggleBtn.type = "button";
+            toggleBtn.className = "karma-inline-btn";
+            toggleBtn.title = item.status === "done" ? "대기로 변경" : "완료 처리";
+            toggleBtn.textContent = item.status === "done" ? "↺" : "✓";
+            toggleBtn.addEventListener("click", () => toggleKarmaRequestStatus(item.id));
+            tokenTools.appendChild(toggleBtn);
+        }
+
+        if (canManageKarmaRequest(item)) {
+            const delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.className = "karma-inline-btn is-del";
+            delBtn.title = `${comboText} 삭제`;
+            delBtn.setAttribute("aria-label", `${comboText} 삭제`);
+            delBtn.textContent = "×";
+            delBtn.addEventListener("click", () => deleteKarmaRequest(item.id));
+            tokenTools.appendChild(delBtn);
+        }
+
+        token.appendChild(tokenTools);
     }
 
     return token;
@@ -6130,6 +6150,20 @@ function renderKarmaRequests() {
             setsWrap.appendChild(buildKarmaSetTokenElement(item));
         });
 
+        const memoWrap = document.createElement("div");
+        memoWrap.className = "karma-memo-col";
+        const notesWithText = orderedItems
+            .map((item) => ({ combo: `${item.hairLabel || item.hairId}+${item.outfitLabel || item.outfitId}`, note: String(item.note || "").trim() }))
+            .filter((entry) => entry.note);
+        if (notesWithText.length) {
+            memoWrap.textContent = notesWithText
+                .map((entry) => (orderedItems.length > 1 ? `[${entry.combo}] ${entry.note}` : entry.note))
+                .join(" · ");
+        } else {
+            memoWrap.classList.add("is-empty");
+            memoWrap.textContent = "-";
+        }
+
         const metaWrap = document.createElement("div");
         metaWrap.className = "karma-request-actions";
 
@@ -6147,20 +6181,8 @@ function renderKarmaRequests() {
             metaWrap.appendChild(deleteAllBtn);
         }
 
-        line.append(authorWrap, setsWrap, metaWrap);
+        line.append(authorWrap, setsWrap, memoWrap, metaWrap);
         card.appendChild(line);
-
-        const notesWithText = orderedItems
-            .map((item) => ({ combo: `${item.hairLabel || item.hairId}+${item.outfitLabel || item.outfitId}`, note: String(item.note || "").trim() }))
-            .filter((entry) => entry.note);
-        if (notesWithText.length) {
-            const notesBar = document.createElement("p");
-            notesBar.className = "karma-request-note";
-            notesBar.textContent = notesWithText
-                .map((entry) => (orderedItems.length > 1 ? `[${entry.combo}] ${entry.note}` : entry.note))
-                .join(" · ");
-            card.appendChild(notesBar);
-        }
 
         list.appendChild(card);
     });
