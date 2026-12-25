@@ -4492,30 +4492,47 @@ function initJeybotEditor() {
         });
     });
 
-    document.getElementById("jbImageFileInput")?.addEventListener("change", async (event) => {
-        const file = event.target.files?.[0];
-        event.target.value = "";
-        if (!file || !file.type.startsWith("image/")) return;
+    const insertJeybotImageFile = async (file) => {
+        if (!file || !file.type.startsWith("image/")) {
+            showToast("이미지 파일만 업로드할 수 있습니다.");
+            return;
+        }
         try {
             const dataUrl = await compressImageFile(file);
             const img = document.createElement("img");
             img.src = dataUrl;
-            img.alt = file.name;
+            img.alt = file.name || "첨부 이미지";
             img.className = "jb-embedded-img";
             appendNodeToEditor(img);
             closePopover();
         } catch {
             showToast("이미지를 불러오는 중 오류가 발생했습니다.");
         }
+    };
+
+    document.getElementById("jbImageFileInput")?.addEventListener("change", async (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file) return;
+        await insertJeybotImageFile(file);
+    });
+
+    bindImageDropZone({
+        zoneEl: editorEl,
+        onFile: insertJeybotImageFile
     });
 
     document.getElementById("jbInsertImageBtn")?.addEventListener("click", (event) => {
         toggleToolPopover("image", event.currentTarget, (box) => {
-            const fileBtn = document.createElement("button");
-            fileBtn.type = "button";
-            fileBtn.className = "secondary-button small-btn";
-            fileBtn.textContent = "📁 파일 선택";
-            fileBtn.addEventListener("click", () => document.getElementById("jbImageFileInput").click());
+            const dropHint = document.createElement("div");
+            dropHint.className = "jb-mini-dropzone";
+            dropHint.textContent = "📁 파일 선택 또는 이미지 드래그";
+            bindImageDropZone({
+                zoneEl: dropHint,
+                inputEl: document.getElementById("jbImageFileInput"),
+                onFile: insertJeybotImageFile,
+                clickToOpen: true
+            });
 
             const urlInput = document.createElement("input");
             urlInput.type = "url";
@@ -4538,7 +4555,7 @@ function initJeybotEditor() {
                 appendNodeToEditor(img);
                 closePopover();
             });
-            box.append(fileBtn, urlInput, addBtn);
+            box.append(dropHint, urlInput, addBtn);
         });
     });
 
@@ -5325,6 +5342,65 @@ function renderFanarts() {
     });
 }
 
+function bindImageDropZone({ zoneEl, inputEl = null, onFile, clickToOpen = false }) {
+    if (!zoneEl || zoneEl.dataset.dropBound === "true") return;
+    zoneEl.dataset.dropBound = "true";
+
+    let dragDepth = 0;
+    const hasDraggedFiles = (event) => {
+        const types = event.dataTransfer?.types;
+        return Boolean(types && Array.from(types).includes("Files"));
+    };
+
+    if (clickToOpen && inputEl) {
+        zoneEl.addEventListener("click", (event) => {
+            if (event.target === inputEl || event.target.closest("input, button, a, textarea, select")) return;
+            inputEl.click();
+        });
+    }
+
+    zoneEl.addEventListener("dragenter", (event) => {
+        if (!hasDraggedFiles(event)) return;
+        event.preventDefault();
+        dragDepth += 1;
+        zoneEl.classList.add("is-dragover");
+    });
+
+    zoneEl.addEventListener("dragover", (event) => {
+        if (!hasDraggedFiles(event)) return;
+        event.preventDefault();
+        if (event.dataTransfer) {
+            event.dataTransfer.dropEffect = "copy";
+        }
+        zoneEl.classList.add("is-dragover");
+    });
+
+    zoneEl.addEventListener("dragleave", (event) => {
+        if (!hasDraggedFiles(event)) return;
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) {
+            zoneEl.classList.remove("is-dragover");
+        }
+    });
+
+    zoneEl.addEventListener("drop", async (event) => {
+        if (!hasDraggedFiles(event)) return;
+        event.preventDefault();
+        dragDepth = 0;
+        zoneEl.classList.remove("is-dragover");
+
+        const file = event.dataTransfer?.files?.[0];
+        if (!file) return;
+        if (!file.type.startsWith("image/")) {
+            showToast("이미지 파일만 업로드할 수 있습니다.");
+            return;
+        }
+        if (typeof onFile === "function") {
+            await onFile(file);
+        }
+    });
+}
+
 function compressImageFile(file, maxDimension = 1200) {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -5491,8 +5567,7 @@ document.getElementById("fanartDetailDeleteBtn").addEventListener("click", () =>
     if (fanart) deleteFanartItem(fanart);
 });
 
-document.getElementById("fanartFileInput").addEventListener("change", async (event) => {
-    const file = event.target.files?.[0];
+async function handleFanartImageFile(file) {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
         showToast("이미지 파일만 업로드할 수 있습니다.");
@@ -5504,6 +5579,25 @@ document.getElementById("fanartFileInput").addEventListener("change", async (eve
     } catch {
         showToast("이미지를 불러오는 중 오류가 발생했습니다.");
     }
+}
+
+document.getElementById("fanartFileInput").addEventListener("change", (event) => {
+    const file = event.target.files?.[0];
+    if (file) handleFanartImageFile(file);
+});
+
+bindImageDropZone({
+    zoneEl: document.getElementById("fanartDropZone"),
+    inputEl: document.getElementById("fanartFileInput"),
+    onFile: handleFanartImageFile,
+    clickToOpen: true
+});
+
+bindImageDropZone({
+    zoneEl: document.getElementById("fanartPreviewBox"),
+    inputEl: document.getElementById("fanartFileInput"),
+    onFile: handleFanartImageFile,
+    clickToOpen: true
 });
 
 document.getElementById("fanartForm").addEventListener("submit", async (event) => {
@@ -6219,40 +6313,61 @@ document.getElementById("openKarmaConfigModalBtn")?.addEventListener("click", op
 document.getElementById("closeKarmaConfigModal")?.addEventListener("click", closeKarmaConfigModal);
 document.getElementById("cancelKarmaConfigBtn")?.addEventListener("click", closeKarmaConfigModal);
 
-document.getElementById("karmaHairFileInput")?.addEventListener("change", async (event) => {
-    const file = event.target.files?.[0];
+async function handleKarmaConfigImageFile(kind, file) {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
         showToast("이미지 파일만 업로드할 수 있습니다.");
         return;
     }
+    const isHair = kind === "hair";
+    const urlInput = document.getElementById(isHair ? "karmaHairUrlInput" : "karmaOutfitUrlInput");
+    const previewImg = document.getElementById(isHair ? "karmaHairConfigPreview" : "karmaOutfitConfigPreview");
     try {
         const compressed = await compressImageFile(file, 1400);
-        const hairUrl = document.getElementById("karmaHairUrlInput");
-        const hairPreview = document.getElementById("karmaHairConfigPreview");
-        if (hairUrl) hairUrl.value = compressed;
-        if (hairPreview) hairPreview.src = compressed;
+        if (urlInput) urlInput.value = compressed;
+        if (previewImg) previewImg.src = compressed;
+        showToast(isHair ? "헤어 이미지가 적용되었습니다." : "의상 이미지가 적용되었습니다.");
     } catch {
-        showToast("헤어 이미지를 불러오는 데 실패했습니다.");
+        showToast(isHair ? "헤어 이미지를 불러오는 데 실패했습니다." : "의상 이미지를 불러오는 데 실패했습니다.");
     }
+}
+
+document.getElementById("karmaHairFileInput")?.addEventListener("change", (event) => {
+    const file = event.target.files?.[0];
+    if (file) handleKarmaConfigImageFile("hair", file);
 });
 
-document.getElementById("karmaOutfitFileInput")?.addEventListener("change", async (event) => {
+document.getElementById("karmaOutfitFileInput")?.addEventListener("change", (event) => {
     const file = event.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-        showToast("이미지 파일만 업로드할 수 있습니다.");
-        return;
-    }
-    try {
-        const compressed = await compressImageFile(file, 1400);
-        const outfitUrl = document.getElementById("karmaOutfitUrlInput");
-        const outfitPreview = document.getElementById("karmaOutfitConfigPreview");
-        if (outfitUrl) outfitUrl.value = compressed;
-        if (outfitPreview) outfitPreview.src = compressed;
-    } catch {
-        showToast("의상 이미지를 불러오는 데 실패했습니다.");
-    }
+    if (file) handleKarmaConfigImageFile("outfit", file);
+});
+
+bindImageDropZone({
+    zoneEl: document.getElementById("karmaHairDropZone"),
+    inputEl: document.getElementById("karmaHairFileInput"),
+    onFile: (file) => handleKarmaConfigImageFile("hair", file),
+    clickToOpen: true
+});
+
+bindImageDropZone({
+    zoneEl: document.getElementById("karmaHairPreviewDrop"),
+    inputEl: document.getElementById("karmaHairFileInput"),
+    onFile: (file) => handleKarmaConfigImageFile("hair", file),
+    clickToOpen: true
+});
+
+bindImageDropZone({
+    zoneEl: document.getElementById("karmaOutfitDropZone"),
+    inputEl: document.getElementById("karmaOutfitFileInput"),
+    onFile: (file) => handleKarmaConfigImageFile("outfit", file),
+    clickToOpen: true
+});
+
+bindImageDropZone({
+    zoneEl: document.getElementById("karmaOutfitPreviewDrop"),
+    inputEl: document.getElementById("karmaOutfitFileInput"),
+    onFile: (file) => handleKarmaConfigImageFile("outfit", file),
+    clickToOpen: true
 });
 
 document.getElementById("karmaHairUrlInput")?.addEventListener("input", (event) => {

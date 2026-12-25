@@ -1082,8 +1082,11 @@
                 </div>
             </div>
 
-            <label for="fanartFileInput">이미지 파일 선택</label>
-            <input id="fanartFileInput" type="file" accept="image/*" required>
+            <label for="fanartFileInput">이미지 파일 선택 또는 드래그 업로드</label>
+            <div id="fanartDropZone" class="upload-dropzone">
+                <div class="upload-dropzone-text">📁 클릭하거나 팬아트 이미지를 여기로 끌어다 놓으세요</div>
+                <input id="fanartFileInput" type="file" accept="image/*">
+            </div>
 
             <div id="fanartPreviewBox" class="fanart-upload-preview" hidden>
                 <img id="fanartPreviewImg" src="" alt="업로드 미리보기">
@@ -1286,10 +1289,13 @@
             <div class="karma-config-block">
                 <h3>💇‍♀️ 헤어 목록 이미지 & 항목</h3>
                 <div class="karma-upload-row">
-                    <input id="karmaHairFileInput" type="file" accept="image/*">
+                    <div id="karmaHairDropZone" class="upload-dropzone">
+                        <div class="upload-dropzone-text">📁 클릭하거나 헤어 이미지를 여기로 끌어다 놓으세요</div>
+                        <input id="karmaHairFileInput" type="file" accept="image/*">
+                    </div>
                     <input id="karmaHairUrlInput" type="text" placeholder="이미지 경로 또는 URL (예: assets/karma-hair.png)">
                 </div>
-                <div class="karma-config-preview">
+                <div id="karmaHairPreviewDrop" class="karma-config-preview">
                     <img id="karmaHairConfigPreview" src="assets/karma-hair.png" alt="헤어 이미지 미리보기">
                 </div>
                 <label for="karmaHairItemsInput">헤어 항목 (한 줄에 하나씩, 예: 1 또는 아이디|표시이름)</label>
@@ -1299,10 +1305,13 @@
             <div class="karma-config-block">
                 <h3>👗 의상 목록 이미지 & 항목</h3>
                 <div class="karma-upload-row">
-                    <input id="karmaOutfitFileInput" type="file" accept="image/*">
+                    <div id="karmaOutfitDropZone" class="upload-dropzone">
+                        <div class="upload-dropzone-text">📁 클릭하거나 의상 이미지를 여기로 끌어다 놓으세요</div>
+                        <input id="karmaOutfitFileInput" type="file" accept="image/*">
+                    </div>
                     <input id="karmaOutfitUrlInput" type="text" placeholder="이미지 경로 또는 URL (예: assets/karma-outfit.png)">
                 </div>
-                <div class="karma-config-preview">
+                <div id="karmaOutfitPreviewDrop" class="karma-config-preview">
                     <img id="karmaOutfitConfigPreview" src="assets/karma-outfit.png" alt="의상 이미지 미리보기">
                 </div>
                 <label for="karmaOutfitItemsInput">의상 항목 (한 줄에 하나씩, 예: A|A. 귀엽츄)</label>
