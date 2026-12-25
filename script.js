@@ -5578,8 +5578,44 @@ document.getElementById("fanartForm").addEventListener("submit", async (event) =
 });
 
 /* ==============================
-   13-3b. 업보 (헤어 + 의상 세트 신청 & 설정)
+   13-3b. 방셀 (헤어 + 의상 세트 신청 & 설정)
 ============================== */
+
+function mapSupabaseKarmaRequestRow(row) {
+    return {
+        id: row.id,
+        authorId: row.author_id || "",
+        authorNick: row.author_nick || "SOOP 회원",
+        authorProfileImage: row.author_profile_image || "",
+        hairId: row.hair_id || "",
+        hairLabel: row.hair_label || row.hair_id || "",
+        outfitId: row.outfit_id || "",
+        outfitLabel: row.outfit_label || row.outfit_id || "",
+        note: row.note || "",
+        status: row.status === "done" ? "done" : "pending",
+        createdAt: row.created_at || new Date().toISOString()
+    };
+}
+
+function canManageKarmaRequest(item) {
+    if (isAdmin) return true;
+    const myId = String(currentMember?.id || soopUser?.id || "").trim().toLowerCase();
+    const authorId = String(item?.authorId || "").trim().toLowerCase();
+    if (myId && authorId) return myId === authorId;
+
+    const authorNick = String(item?.authorNick || "").trim().toLowerCase();
+    if (!authorId && authorNick) {
+        const myNicks = [
+            getLoggedInAuthorNickname(),
+            currentMember?.nickname,
+            soopUser?.nickname
+        ]
+            .map((v) => String(v || "").trim().toLowerCase())
+            .filter(Boolean);
+        return myNicks.includes(authorNick);
+    }
+    return false;
+}
 
 async function fetchKarmaFromSupabase() {
     if (!isSupabaseConnected || !supabaseClient) return;
@@ -5603,23 +5639,11 @@ async function fetchKarmaFromSupabase() {
         }
 
         if (!reqErr && Array.isArray(reqData)) {
-            karmaRequests = reqData.map((row) => ({
-                id: row.id,
-                authorId: row.author_id || "",
-                authorNick: row.author_nick || "SOOP 회원",
-                authorProfileImage: row.author_profile_image || "",
-                hairId: row.hair_id || "",
-                hairLabel: row.hair_label || row.hair_id || "",
-                outfitId: row.outfit_id || "",
-                outfitLabel: row.outfit_label || row.outfit_id || "",
-                note: row.note || "",
-                status: row.status === "done" ? "done" : "pending",
-                createdAt: row.created_at || new Date().toISOString()
-            }));
+            karmaRequests = reqData.map(mapSupabaseKarmaRequestRow);
             saveLocal(KARMA_REQUESTS_KEY, karmaRequests);
         }
     } catch (error) {
-        console.warn("업보 데이터 조회 오류:", error);
+        console.warn("방셀 데이터 조회 오류:", error);
     }
 }
 
@@ -5786,13 +5810,12 @@ function renderKarmaRequests() {
     if (!karmaRequests.length) {
         const empty = document.createElement("div");
         empty.className = "karma-empty-state";
-        empty.textContent = "아직 신청된 업보 세트가 없습니다. 첫 번째 헤어 + 의상 세트를 신청해 보세요 ♡";
+        empty.textContent = "아직 신청된 방셀 세트가 없습니다. 첫 번째 헤어 + 의상 세트를 신청해 보세요 ♡";
         list.appendChild(empty);
         return;
     }
 
     const sorted = [...karmaRequests].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-    const currentUserId = String(currentMember?.id || soopUser?.id || "").trim().toLowerCase();
 
     sorted.forEach((item) => {
         const card = document.createElement("article");
@@ -5837,8 +5860,7 @@ function renderKarmaRequests() {
             rightControls.appendChild(toggleBtn);
         }
 
-        const isAuthor = Boolean(currentUserId && String(item.authorId || "").trim().toLowerCase() === currentUserId);
-        if (isAdmin || isAuthor) {
+        if (canManageKarmaRequest(item)) {
             const delBtn = document.createElement("button");
             delBtn.type = "button";
             delBtn.className = "delete-button small-btn";
@@ -5899,27 +5921,22 @@ async function toggleKarmaRequestStatus(requestId) {
             .update({ status: nextStatus })
             .eq("id", requestId);
         if (error) {
-            console.error("업보 상태 변경 오류:", error);
+            console.error("방셀 상태 변경 오류:", error);
             showToast("상태 변경 동기화 실패 (Supabase)");
             return;
         }
     }
-    showToast(nextStatus === "done" ? "업보 신청을 완료 처리했습니다!" : "대기 상태로 변경했습니다.");
+    showToast(nextStatus === "done" ? "방셀 신청을 완료 처리했습니다!" : "대기 상태로 변경했습니다.");
 }
 
 async function deleteKarmaRequest(requestId) {
     const target = karmaRequests.find((item) => item.id === requestId);
     if (!target) return;
-    const currentUserId = String(currentMember?.id || soopUser?.id || "").trim().toLowerCase();
-    const isAuthor = Boolean(currentUserId && String(target.authorId || "").trim().toLowerCase() === currentUserId);
-    if (!isAdmin && !isAuthor) {
-        showToast("본인이 작성한 업보 신청만 삭제할 수 있습니다.");
+    if (!canManageKarmaRequest(target)) {
+        showToast("본인이 작성한 방셀 신청만 삭제할 수 있습니다.");
         return;
     }
-
-    karmaRequests = karmaRequests.filter((item) => item.id !== requestId);
-    saveLocal(KARMA_REQUESTS_KEY, karmaRequests);
-    renderKarmaRequests();
+    if (!confirm("이 방셀 신청을 삭제할까요?")) return;
 
     if (isSupabaseConnected && supabaseClient) {
         const { error } = await supabaseClient
@@ -5927,12 +5944,16 @@ async function deleteKarmaRequest(requestId) {
             .delete()
             .eq("id", requestId);
         if (error) {
-            console.error("업보 삭제 오류:", error);
+            console.error("방셀 삭제 오류:", error);
             showToast("삭제 반영 실패 (Supabase)");
             return;
         }
     }
-    showToast("업보 신청이 삭제되었습니다.");
+
+    karmaRequests = karmaRequests.filter((item) => item.id !== requestId);
+    saveLocal(KARMA_REQUESTS_KEY, karmaRequests);
+    renderKarmaRequests();
+    showToast("방셀 신청이 삭제되었습니다.");
 }
 
 document.getElementById("karmaResetSelectBtn")?.addEventListener("click", () => {
@@ -5955,7 +5976,7 @@ document.getElementById("karmaGuestLoginBtn")?.addEventListener("click", () => {
 document.getElementById("karmaForm")?.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!isMemberLoggedIn()) {
-        showToast("SOOP 로그인 후 업보 세트를 신청할 수 있어요!");
+        showToast("SOOP 로그인 후 방셀 세트를 신청할 수 있어요!");
         return;
     }
 
@@ -5973,8 +5994,8 @@ document.getElementById("karmaForm")?.addEventListener("submit", async (event) =
     const noteEl = document.getElementById("karmaNoteInput");
     const note = noteEl ? noteEl.value.trim() : "";
 
-    const newItem = {
-        id: createUuid(),
+    let newItem = {
+        id: Date.now(),
         authorId,
         authorNick,
         authorProfileImage,
@@ -5992,23 +6013,28 @@ document.getElementById("karmaForm")?.addEventListener("submit", async (event) =
 
     try {
         if (isSupabaseConnected && supabaseClient) {
-            const { error } = await supabaseClient.from("karma_requests").insert({
-                id: newItem.id,
-                author_id: newItem.authorId,
-                author_nick: newItem.authorNick,
-                author_profile_image: newItem.authorProfileImage,
-                hair_id: newItem.hairId,
-                hair_label: newItem.hairLabel,
-                outfit_id: newItem.outfitId,
-                outfit_label: newItem.outfitLabel,
-                note: newItem.note,
-                status: newItem.status,
-                created_at: newItem.createdAt
-            });
+            const { data, error } = await supabaseClient
+                .from("karma_requests")
+                .insert({
+                    author_id: newItem.authorId,
+                    author_nick: newItem.authorNick,
+                    author_profile_image: newItem.authorProfileImage,
+                    hair_id: newItem.hairId,
+                    hair_label: newItem.hairLabel,
+                    outfit_id: newItem.outfitId,
+                    outfit_label: newItem.outfitLabel,
+                    note: newItem.note,
+                    status: newItem.status
+                })
+                .select()
+                .single();
             if (error) {
-                console.error("업보 저장 오류:", error);
-                showToast("업보 저장 중 오류가 발생했습니다. Supabase SQL 실행 여부를 확인해 주세요.");
+                console.error("방셀 저장 오류:", error);
+                showToast("방셀 저장 중 오류가 발생했습니다. Supabase SQL 실행 여부를 확인해 주세요.");
                 return;
+            }
+            if (data) {
+                newItem = mapSupabaseKarmaRequestRow(data);
             }
         }
 
@@ -6024,7 +6050,7 @@ document.getElementById("karmaForm")?.addEventListener("submit", async (event) =
             resultEl.hidden = false;
             resultEl.textContent = `💜 [${authorNick}] 헤어 ${newItem.hairLabel} + 의상 ${newItem.outfitLabel} 세트 신청이 접수되었습니다!`;
         }
-        showToast("업보 세트가 신청되었습니다! ♡");
+        showToast("방셀 세트가 신청되었습니다! ♡");
     } finally {
         if (submitBtn) submitBtn.disabled = false;
     }
@@ -6052,7 +6078,7 @@ function populateKarmaConfigModal(cfg) {
 
 function openKarmaConfigModal() {
     if (!isAdmin) {
-        showToast("운영자·관리자만 업보 이미지와 항목을 수정할 수 있습니다.");
+        showToast("운영자·관리자만 방셀 이미지와 항목을 수정할 수 있습니다.");
         return;
     }
     populateKarmaConfigModal(karmaConfig);
@@ -6148,8 +6174,8 @@ document.getElementById("karmaConfigForm")?.addEventListener("submit", async (ev
             updated_at: new Date().toISOString()
         });
         if (error) {
-            console.error("업보 설정 저장 오류:", error);
-            showToast("업보 설정 저장 실패 (Supabase)");
+            console.error("방셀 설정 저장 오류:", error);
+            showToast("방셀 설정 저장 실패 (Supabase)");
             return;
         }
     }
@@ -6158,7 +6184,7 @@ document.getElementById("karmaConfigForm")?.addEventListener("submit", async (ev
     saveLocal(KARMA_CONFIG_KEY, karmaConfig);
     renderKarmaPage();
     closeKarmaConfigModal();
-    showToast("업보 사진과 항목이 저장되었습니다! ♡");
+    showToast("방셀 사진과 항목이 저장되었습니다! ♡");
 });
 
 /* ==============================
