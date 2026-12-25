@@ -354,8 +354,11 @@ function formatFullKoreanDate(key) {
 }
 
 function formatShortDate(date) {
-    const m = String(date.getMonth() + 1).padStart(2, "0");
-    const d = String(date.getDate()).padStart(2, "0");
+    if (!date) return "";
+    const parsed = date instanceof Date ? date : new Date(date);
+    if (Number.isNaN(parsed.getTime())) return "";
+    const m = String(parsed.getMonth() + 1).padStart(2, "0");
+    const d = String(parsed.getDate()).padStart(2, "0");
     return `${m}.${d}`;
 }
 
@@ -3063,6 +3066,16 @@ function showPage(pageName, updateHash = true) {
         pageName = "schedule";
     }
     if (!pages[pageName]) return;
+    Object.entries(pages).forEach(([name, element]) => {
+        if (element) {
+            element.hidden = name !== pageName;
+        }
+    });
+
+    document.querySelectorAll("[data-page]").forEach((link) => {
+        link.classList.toggle("active", link.dataset.page === pageName);
+    });
+
     if (pageName === "apply") {
         setApplyPageMode("list");
     }
@@ -3072,13 +3085,6 @@ function showPage(pageName, updateHash = true) {
     if (pageName === "karma") {
         renderKarmaPage();
     }
-    Object.entries(pages).forEach(([name, element]) => {
-        element.hidden = name !== pageName;
-    });
-
-    document.querySelectorAll("[data-page]").forEach((link) => {
-        link.classList.toggle("active", link.dataset.page === pageName);
-    });
 
     updateEmbedFullPcLink(pageName);
 
