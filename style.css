@@ -3849,21 +3849,82 @@ footer p {
     color: #d6ffec;
 }
 
-.karma-request-row {
-    padding: 11px 16px;
+.karma-list-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+.karma-search-input {
+    flex: 1 1 220px;
+    max-width: 340px;
+    padding: 8px 13px;
+    border-radius: 999px;
+    border: 1px solid rgba(214, 186, 255, 0.34);
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    font-size: 13px;
+}
+
+.karma-search-input::placeholder {
+    color: rgba(226, 212, 255, 0.65);
+}
+
+.karma-pending-summary {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(214, 186, 255, 0.28);
+    font-size: 12px;
+    font-weight: 700;
+    color: #ebd9ff;
+}
+
+.karma-table-head {
+    display: grid;
+    grid-template-columns: minmax(150px, 195px) 1fr auto;
+    gap: 16px;
+    padding: 8px 16px;
+    margin-bottom: 6px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05);
+    border-bottom: 1px solid rgba(214, 186, 255, 0.2);
+    font-size: 12px;
+    font-weight: 800;
+    color: rgba(226, 206, 255, 0.8);
+}
+
+.karma-table-list {
     gap: 6px;
 }
 
+.karma-request-row {
+    padding: 10px 16px;
+    gap: 6px;
+    border-radius: 12px;
+    transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.karma-request-row:hover {
+    background: rgba(182, 134, 255, 0.13);
+    border-color: rgba(214, 186, 255, 0.34);
+}
+
 .karma-request-line {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(150px, 195px) 1fr auto;
     align-items: center;
-    gap: 18px;
-    flex-wrap: wrap;
+    gap: 16px;
 }
 
 .karma-request-line .karma-request-author {
-    flex: 0 0 180px;
-    min-width: 140px;
+    min-width: 0;
+    flex-wrap: nowrap;
 }
 
 .karma-author-name {
@@ -3875,8 +3936,23 @@ footer p {
     white-space: nowrap;
 }
 
+.karma-author-count {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: rgba(182, 134, 255, 0.3);
+    border: 1px solid rgba(214, 184, 255, 0.45);
+    font-size: 11px;
+    font-weight: 800;
+    color: #f4ebff;
+}
+
 .karma-request-sets {
-    flex: 1 1 280px;
     display: flex;
     align-items: center;
     gap: 7px;
@@ -3889,17 +3965,45 @@ footer p {
     gap: 5px;
     padding: 4px 10px;
     border-radius: 999px;
-    background: rgba(182, 134, 255, 0.22);
-    border: 1px solid rgba(214, 184, 255, 0.42);
+    background: rgba(182, 134, 255, 0.2);
+    border: 1px solid rgba(214, 184, 255, 0.4);
     font-size: 13px;
     font-weight: 700;
     color: #f8f2ff;
 }
 
+.karma-hair-tag {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(168, 120, 255, 0.42);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.karma-token-plus {
+    font-size: 12px;
+    font-weight: 800;
+    color: rgba(235, 222, 255, 0.72);
+}
+
+.karma-outfit-tag {
+    color: #eaf6ff;
+    font-weight: 700;
+}
+
 .karma-set-token.is-done {
-    background: rgba(128, 232, 186, 0.18);
-    border-color: rgba(154, 240, 202, 0.46);
+    background: rgba(128, 232, 186, 0.16);
+    border-color: rgba(154, 240, 202, 0.42);
     color: #dcffef;
+}
+
+.karma-set-token.is-done .karma-hair-tag {
+    background: rgba(114, 218, 176, 0.36);
 }
 
 .karma-set-done-mark {
@@ -3946,16 +4050,21 @@ footer p {
 }
 
 .karma-request-line .karma-request-actions {
-    margin-left: auto;
+    justify-content: flex-end;
 }
 
-@media (max-width: 680px) {
-    .karma-request-line {
-        gap: 10px;
+@media (max-width: 720px) {
+    .karma-table-head {
+        display: none;
     }
 
-    .karma-request-line .karma-request-author {
-        flex: 1 1 100%;
+    .karma-request-line {
+        grid-template-columns: 1fr;
+        gap: 8px;
+    }
+
+    .karma-request-line .karma-request-actions {
+        justify-content: flex-start;
     }
 }
 

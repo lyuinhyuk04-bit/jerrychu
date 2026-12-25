@@ -594,6 +594,7 @@
                 <p>원하는 <strong>헤어 1개 + 의상 1개</strong>를 한 세트로 선택해 신청해 보세요 ♡</p>
             </div>
             <div class="page-heading-actions">
+                <button id="jumpToKarmaListBtn" class="secondary-button" type="button">📋 신청 목록 보기</button>
                 <button id="openKarmaConfigModalBtn" class="primary-button admin-only" type="button" hidden>⚙️ 헤어/의상 사진·항목 수정</button>
             </div>
         </div>
@@ -655,12 +656,28 @@
         </section>
 
         <!-- 접수된 방셀 세트 신청 목록 -->
-        <section class="glass-card">
+        <section id="karmaRequestSection" class="glass-card">
             <div class="card-title">
                 <h2>📋 신청된 방셀 세트 목록</h2>
-                <span id="karmaRequestCountBadge" class="status-badge">0건</span>
+                <div class="card-actions">
+                    <div class="filter-pills" id="karmaStatusFilterGroup" role="tablist" aria-label="방셀 진행 상태 필터">
+                        <button class="filter-pill active" type="button" data-karma-filter="all">전체</button>
+                        <button class="filter-pill" type="button" data-karma-filter="pending">대기 중</button>
+                        <button class="filter-pill" type="button" data-karma-filter="done">완료</button>
+                    </div>
+                    <span id="karmaRequestCountBadge" class="status-badge">총 0건</span>
+                </div>
             </div>
-            <div id="karmaRequestList" class="management-list"></div>
+            <div class="karma-list-toolbar">
+                <input id="karmaSearchInput" class="karma-search-input" type="search" placeholder="닉네임 또는 헤어·의상 이름으로 빠르게 찾기..." maxlength="40" aria-label="방셀 신청 검색">
+                <span id="karmaPendingSummaryBadge" class="karma-pending-summary">대기 0 · 완료 0</span>
+            </div>
+            <div id="karmaTableHead" class="karma-table-head" hidden>
+                <span>신청자</span>
+                <span>신청 세트 (헤어 + 의상)</span>
+                <span>신청일 · 관리</span>
+            </div>
+            <div id="karmaRequestList" class="management-list karma-table-list"></div>
         </section>
     </section>
 

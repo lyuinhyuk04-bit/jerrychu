@@ -219,6 +219,8 @@ let karmaRequests = loadData(KARMA_REQUESTS_KEY, []);
 if (!Array.isArray(karmaRequests)) karmaRequests = [];
 let selectedKarmaHairId = "";
 let selectedKarmaOutfitId = "";
+let karmaStatusFilter = "all"; // "all" | "pending" | "done"
+let karmaSearchQuery = "";
 let liveConfig = { ...defaultLiveConfig, ...storedLiveConfig };
 const rawSavedBjId = String(liveConfig.soopBjId || "").trim().toLowerCase();
 if (!rawSavedBjId || rawSavedBjId === "jerrychu") {
@@ -5916,15 +5918,24 @@ function buildKarmaSetTokenElement(item) {
     const outfitText = item.outfitLabel || item.outfitId || "";
     const comboText = `${hairText} + ${outfitText}`;
 
-    const label = document.createElement("span");
-    label.className = "karma-set-token-text";
-    label.textContent = comboText;
+    const hairBadge = document.createElement("span");
+    hairBadge.className = "karma-hair-tag";
+    hairBadge.textContent = hairText;
+
+    const plusMark = document.createElement("span");
+    plusMark.className = "karma-token-plus";
+    plusMark.textContent = "+";
+
+    const outfitSpan = document.createElement("span");
+    outfitSpan.className = "karma-outfit-tag";
+    outfitSpan.textContent = outfitText;
+
     if (item.note) {
         token.title = `${comboText} · 메모: ${item.note}`;
     } else {
         token.title = item.status === "done" ? `${comboText} (적용 완료)` : comboText;
     }
-    token.appendChild(label);
+    token.append(hairBadge, plusMark, outfitSpan);
 
     if (item.status === "done") {
         const doneTag = document.createElement("span");
@@ -5960,13 +5971,26 @@ function buildKarmaSetTokenElement(item) {
 function renderKarmaRequests() {
     const list = document.getElementById("karmaRequestList");
     const countBadge = document.getElementById("karmaRequestCountBadge");
+    const summaryBadge = document.getElementById("karmaPendingSummaryBadge");
+    const tableHead = document.getElementById("karmaTableHead");
     if (!list) return;
 
+    document.querySelectorAll("[data-karma-filter]").forEach((btn) => {
+        const isActive = (btn.dataset.karmaFilter || "all") === karmaStatusFilter;
+        btn.classList.toggle("active", isActive);
+    });
+
+    const totalCount = karmaRequests.length;
+    const doneCount = karmaRequests.filter((item) => item.status === "done").length;
+    const pendingCount = totalCount - doneCount;
+    if (summaryBadge) {
+        summaryBadge.textContent = `대기 ${pendingCount} · 완료 ${doneCount}`;
+    }
+
     list.innerHTML = "";
-    if (!karmaRequests.length) {
-        if (countBadge) {
-            countBadge.textContent = "총 0건";
-        }
+    if (!totalCount) {
+        if (countBadge) countBadge.textContent = "총 0건";
+        if (tableHead) tableHead.hidden = true;
         const empty = document.createElement("div");
         empty.className = "karma-empty-state";
         empty.textContent = "아직 신청된 방셀 세트가 없습니다. 첫 번째 헤어 + 의상 세트를 신청해 보세요 ♡";
@@ -5974,7 +5998,17 @@ function renderKarmaRequests() {
         return;
     }
 
-    const sorted = [...karmaRequests].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    const normQuery = karmaSearchQuery.trim().toLowerCase();
+    const filteredItems = karmaRequests.filter((item) => {
+        const statusOk = karmaStatusFilter === "all"
+            || (karmaStatusFilter === "done" ? item.status === "done" : item.status !== "done");
+        if (!statusOk) return false;
+        if (!normQuery) return true;
+        const hay = `${item.authorNick || ""} ${item.hairLabel || item.hairId || ""} ${item.outfitLabel || item.outfitId || ""} ${item.note || ""}`.toLowerCase();
+        return hay.includes(normQuery);
+    });
+
+    const sorted = [...filteredItems].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     const groupMap = new Map();
 
     sorted.forEach((item) => {
@@ -6001,10 +6035,21 @@ function renderKarmaRequests() {
 
     const groups = Array.from(groupMap.values());
     if (countBadge) {
-        countBadge.textContent = groups.length < karmaRequests.length
-            ? `총 ${karmaRequests.length}건 (${groups.length}명)`
-            : `총 ${karmaRequests.length}건`;
+        countBadge.textContent = groups.length < filteredItems.length
+            ? `총 ${filteredItems.length}건 (${groups.length}명)`
+            : `총 ${filteredItems.length}건`;
     }
+
+    if (!groups.length) {
+        if (tableHead) tableHead.hidden = true;
+        const empty = document.createElement("div");
+        empty.className = "karma-empty-state";
+        empty.textContent = "조건에 맞는 방셀 신청 내역이 없습니다.";
+        list.appendChild(empty);
+        return;
+    }
+
+    if (tableHead) tableHead.hidden = false;
 
     groups.forEach((group) => {
         const card = document.createElement("article");
@@ -6028,6 +6073,14 @@ function renderKarmaRequests() {
         authorName.className = "karma-author-name";
         authorName.textContent = group.authorNick || "SOOP 회원";
         authorWrap.append(avatar, authorName);
+
+        if (group.items.length > 1) {
+            const countPill = document.createElement("span");
+            countPill.className = "karma-author-count";
+            countPill.textContent = `${group.items.length}`;
+            countPill.title = `${group.items.length}세트 신청`;
+            authorWrap.appendChild(countPill);
+        }
 
         const setsWrap = document.createElement("div");
         setsWrap.className = "karma-request-sets";
@@ -6083,6 +6136,22 @@ function renderKarmaPage() {
     renderKarmaRequests();
     prefillSoopNickname();
 }
+
+document.getElementById("jumpToKarmaListBtn")?.addEventListener("click", () => {
+    document.getElementById("karmaRequestSection")?.scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
+document.getElementById("karmaStatusFilterGroup")?.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-karma-filter]");
+    if (!btn) return;
+    karmaStatusFilter = btn.dataset.karmaFilter || "all";
+    renderKarmaRequests();
+});
+
+document.getElementById("karmaSearchInput")?.addEventListener("input", (event) => {
+    karmaSearchQuery = event.target.value || "";
+    renderKarmaRequests();
+});
 
 async function toggleKarmaRequestStatus(requestId) {
     if (!isAdmin) return;
