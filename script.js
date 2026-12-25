@@ -6033,7 +6033,31 @@ function renderKarmaRequests() {
         group.items.push(item);
     });
 
-    const groups = Array.from(groupMap.values());
+    const isMyKarmaGroup = (group) => {
+        const myId = String(currentMember?.id || soopUser?.id || "").trim().toLowerCase();
+        const myNicks = [
+            getLoggedInAuthorNickname(),
+            currentMember?.nickname,
+            soopUser?.nickname
+        ]
+            .map((v) => String(v || "").trim().toLowerCase())
+            .filter((v) => v && v !== "soop 회원");
+        if (myId) {
+            const groupIds = [group.authorId, ...(group.items || []).map((i) => i.authorId)]
+                .map((v) => String(v || "").trim().toLowerCase())
+                .filter(Boolean);
+            if (groupIds.includes(myId)) return true;
+        }
+        const groupNick = String(group.authorNick || "").trim().toLowerCase();
+        return Boolean(groupNick && myNicks.includes(groupNick));
+    };
+
+    const groups = Array.from(groupMap.values()).sort((a, b) => {
+        const aMine = isMyKarmaGroup(a);
+        const bMine = isMyKarmaGroup(b);
+        if (aMine !== bMine) return aMine ? -1 : 1;
+        return new Date(b.latestAt) - new Date(a.latestAt);
+    });
     if (countBadge) {
         countBadge.textContent = groups.length < filteredItems.length
             ? `총 ${filteredItems.length}건 (${groups.length}명)`
@@ -6052,8 +6076,12 @@ function renderKarmaRequests() {
     if (tableHead) tableHead.hidden = false;
 
     groups.forEach((group) => {
+        const isMine = isMyKarmaGroup(group);
         const card = document.createElement("article");
         card.className = "karma-request-item karma-request-row";
+        if (isMine) {
+            card.classList.add("is-mine");
+        }
         const allDone = group.items.every((entry) => entry.status === "done");
         if (allDone) {
             card.classList.add("is-done");
@@ -6067,12 +6095,19 @@ function renderKarmaRequests() {
         const avatar = createSoopAvatarElement({
             imageUrl: resolveAuthorAvatar(group.authorId, group.authorNick, group.authorProfileImage),
             nickname: group.authorNick || "SOOP 회원",
-            size: 26
+            size: "xs"
         });
         const authorName = document.createElement("strong");
         authorName.className = "karma-author-name";
         authorName.textContent = group.authorNick || "SOOP 회원";
         authorWrap.append(avatar, authorName);
+
+        if (isMine) {
+            const mineBadge = document.createElement("span");
+            mineBadge.className = "karma-mine-badge";
+            mineBadge.textContent = "내 신청";
+            authorWrap.appendChild(mineBadge);
+        }
 
         if (group.items.length > 1) {
             const countPill = document.createElement("span");
