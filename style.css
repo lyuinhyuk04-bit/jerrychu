@@ -3849,6 +3849,116 @@ footer p {
     color: #d6ffec;
 }
 
+.karma-request-row {
+    padding: 11px 16px;
+    gap: 6px;
+}
+
+.karma-request-line {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    flex-wrap: wrap;
+}
+
+.karma-request-line .karma-request-author {
+    flex: 0 0 180px;
+    min-width: 140px;
+}
+
+.karma-author-name {
+    font-size: 14px;
+    font-weight: 800;
+    color: #ffffff;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.karma-request-sets {
+    flex: 1 1 280px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+}
+
+.karma-set-token {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(182, 134, 255, 0.22);
+    border: 1px solid rgba(214, 184, 255, 0.42);
+    font-size: 13px;
+    font-weight: 700;
+    color: #f8f2ff;
+}
+
+.karma-set-token.is-done {
+    background: rgba(128, 232, 186, 0.18);
+    border-color: rgba(154, 240, 202, 0.46);
+    color: #dcffef;
+}
+
+.karma-set-done-mark {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(128, 232, 186, 0.24);
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #caffea;
+}
+
+.karma-set-sep {
+    font-weight: 800;
+    color: rgba(226, 204, 255, 0.65);
+    user-select: none;
+}
+
+.karma-inline-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    color: #f5ebff;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.karma-inline-btn:hover {
+    background: rgba(255, 255, 255, 0.28);
+    transform: scale(1.08);
+}
+
+.karma-inline-btn.is-del:hover {
+    background: rgba(255, 118, 150, 0.72);
+    color: #fff;
+}
+
+.karma-request-line .karma-request-actions {
+    margin-left: auto;
+}
+
+@media (max-width: 680px) {
+    .karma-request-line {
+        gap: 10px;
+    }
+
+    .karma-request-line .karma-request-author {
+        flex: 1 1 100%;
+    }
+}
+
 .karma-request-note {
     margin: 0;
     padding-left: 2px;
