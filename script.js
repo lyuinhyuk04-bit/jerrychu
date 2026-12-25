@@ -12,6 +12,8 @@ const LIVE_KEY = "jerrychu_live_status";
 const SOOP_ROLES_KEY = "jerrychu_soop_roles";
 const COMMENT_KEY = "jerrychu_comments";
 const OWNER_VIEW_MODE_KEY = "jerrychu_owner_view_mode";
+const KARMA_CONFIG_KEY = "jerrychu_karma_config";
+const KARMA_REQUESTS_KEY = "jerrychu_karma_requests";
 const MIGRATION_BACKUP_KEY = "jerrychu_pending_migration_v1";
 const OWNER_SOOP_IDS = new Set(["rariruro", "ninhyuk2007"]);
 const OWNER_SOOP_NICKS = new Set(["제리츄", "kain2", "[츄앙]kain2"]);
@@ -156,6 +158,67 @@ let fanarts = loadData(FANART_KEY, defaultFanarts);
 let likedFanartIds = new Set(loadData(FANART_LIKED_KEY, []));
 let commentsMap = loadData(COMMENT_KEY, {});
 const storedLiveConfig = loadData(LIVE_KEY, {});
+
+const defaultKarmaConfig = (() => {
+    const raw = (typeof window !== "undefined" && window.JERRYCHU_KARMA_CONFIG) ? window.JERRYCHU_KARMA_CONFIG : {};
+    const hairItems = Array.isArray(raw.hairItems) && raw.hairItems.length
+        ? raw.hairItems.map((item) => ({ id: String(item.id || "").trim(), label: String(item.label || item.id || "").trim() })).filter((item) => item.id)
+        : [
+            { id: "1", label: "1" },
+            { id: "2", label: "2" },
+            { id: "3", label: "3" },
+            { id: "4", label: "4" }
+        ];
+    const outfitItems = Array.isArray(raw.outfitItems) && raw.outfitItems.length
+        ? raw.outfitItems.map((item) => ({ id: String(item.id || "").trim(), label: String(item.label || item.id || "").trim() })).filter((item) => item.id)
+        : [
+            { id: "A", label: "A. 귀엽츄" },
+            { id: "B", label: "B. 섹시츄" },
+            { id: "C", label: "C. 코트츄" },
+            { id: "D", label: "D. 프릴츄" },
+            { id: "D2", label: "D. 눈나츄" }
+        ];
+    return {
+        hairImage: String(raw.hairImage || "assets/karma-hair.png").trim() || "assets/karma-hair.png",
+        outfitImage: String(raw.outfitImage || "assets/karma-outfit.png").trim() || "assets/karma-outfit.png",
+        hairItems,
+        outfitItems
+    };
+})();
+
+function normalizeKarmaItemsList(list, fallback) {
+    if (!Array.isArray(list) || !list.length) {
+        return fallback.map((item) => ({ ...item }));
+    }
+    const normalized = list
+        .map((item, idx) => {
+            if (typeof item === "string") {
+                const text = item.trim();
+                return text ? { id: String(idx + 1), label: text } : null;
+            }
+            const id = String(item?.id || "").trim() || String(idx + 1);
+            const label = String(item?.label || item?.name || id).trim();
+            return label ? { id, label } : null;
+        })
+        .filter(Boolean);
+    return normalized.length ? normalized : fallback.map((item) => ({ ...item }));
+}
+
+function normalizeKarmaConfig(raw) {
+    const src = raw && typeof raw === "object" ? raw : {};
+    return {
+        hairImage: String(src.hairImage || src.hair_image || defaultKarmaConfig.hairImage).trim() || defaultKarmaConfig.hairImage,
+        outfitImage: String(src.outfitImage || src.outfit_image || defaultKarmaConfig.outfitImage).trim() || defaultKarmaConfig.outfitImage,
+        hairItems: normalizeKarmaItemsList(src.hairItems || src.hair_items, defaultKarmaConfig.hairItems),
+        outfitItems: normalizeKarmaItemsList(src.outfitItems || src.outfit_items, defaultKarmaConfig.outfitItems)
+    };
+}
+
+let karmaConfig = normalizeKarmaConfig(loadData(KARMA_CONFIG_KEY, defaultKarmaConfig));
+let karmaRequests = loadData(KARMA_REQUESTS_KEY, []);
+if (!Array.isArray(karmaRequests)) karmaRequests = [];
+let selectedKarmaHairId = "";
+let selectedKarmaOutfitId = "";
 let liveConfig = { ...defaultLiveConfig, ...storedLiveConfig };
 const rawSavedBjId = String(liveConfig.soopBjId || "").trim().toLowerCase();
 if (!rawSavedBjId || rawSavedBjId === "jerrychu") {
@@ -362,6 +425,7 @@ async function initDataLayer() {
     renderAllSchedules();
     renderNotices();
     renderFanarts();
+    renderKarmaPage();
     await refreshLiveStatus();
 }
 
@@ -641,6 +705,7 @@ async function fetchAllFromSupabase() {
 
         await fetchApplicationsFromSupabase();
         await fetchAllCommentsFromSupabase();
+        await fetchKarmaFromSupabase();
         if (isAdmin) {
             await fetchInquiriesFromSupabase();
         }
@@ -733,6 +798,14 @@ function subscribeSupabaseRealtime() {
                 await fetchSoopRolesFromSupabase();
                 await fetchApplicationsFromSupabase();
                 if (isAdmin) await fetchInquiriesFromSupabase();
+            })
+            .on("postgres_changes", { event: "*", schema: "public", table: "karma_config" }, async () => {
+                await fetchKarmaFromSupabase();
+                renderKarmaPage();
+            })
+            .on("postgres_changes", { event: "*", schema: "public", table: "karma_requests" }, async () => {
+                await fetchKarmaFromSupabase();
+                renderKarmaRequests();
             })
             .subscribe();
     } catch (error) {
@@ -831,6 +904,11 @@ function updateMemberAccessUI() {
         fanartGuestBtn.textContent = "💙 로그인 후 팬아트 올리기";
     }
 
+    const karmaGuestBtn = document.getElementById("karmaGuestLoginBtn");
+    if (karmaGuestBtn) {
+        karmaGuestBtn.hidden = approved;
+    }
+
     document.querySelectorAll(".member-only").forEach((el) => {
         el.hidden = !approved;
     });
@@ -923,6 +1001,7 @@ function updateAuthUI() {
     renderApplications();
     renderInquiries();
     renderFanarts();
+    renderKarmaPage();
     renderAuthModalView();
 }
 
@@ -2952,6 +3031,7 @@ const pages = {
     apply: document.getElementById("applyPage"),
     fanart: document.getElementById("fanartPage"),
     notice: document.getElementById("noticePage"),
+    karma: document.getElementById("karmaPage"),
     login: document.getElementById("loginPage")
 };
 
@@ -2988,6 +3068,9 @@ function showPage(pageName, updateHash = true) {
     }
     if (pageName === "fanart") {
         loadSoopFanarts();
+    }
+    if (pageName === "karma") {
+        renderKarmaPage();
     }
     Object.entries(pages).forEach(([name, element]) => {
         element.hidden = name !== pageName;
@@ -5495,6 +5578,590 @@ document.getElementById("fanartForm").addEventListener("submit", async (event) =
 });
 
 /* ==============================
+   13-3b. 업보 (헤어 + 의상 세트 신청 & 설정)
+============================== */
+
+async function fetchKarmaFromSupabase() {
+    if (!isSupabaseConnected || !supabaseClient) return;
+
+    try {
+        const [{ data: cfgData, error: cfgErr }, { data: reqData, error: reqErr }] = await Promise.all([
+            supabaseClient
+                .from("karma_config")
+                .select("id, hair_image, outfit_image, hair_items, outfit_items, updated_at")
+                .eq("id", 1)
+                .maybeSingle(),
+            supabaseClient
+                .from("karma_requests")
+                .select("id, author_id, author_nick, author_profile_image, hair_id, hair_label, outfit_id, outfit_label, note, status, created_at")
+                .order("created_at", { ascending: false })
+        ]);
+
+        if (!cfgErr && cfgData) {
+            karmaConfig = normalizeKarmaConfig(cfgData);
+            saveLocal(KARMA_CONFIG_KEY, karmaConfig);
+        }
+
+        if (!reqErr && Array.isArray(reqData)) {
+            karmaRequests = reqData.map((row) => ({
+                id: row.id,
+                authorId: row.author_id || "",
+                authorNick: row.author_nick || "SOOP 회원",
+                authorProfileImage: row.author_profile_image || "",
+                hairId: row.hair_id || "",
+                hairLabel: row.hair_label || row.hair_id || "",
+                outfitId: row.outfit_id || "",
+                outfitLabel: row.outfit_label || row.outfit_id || "",
+                note: row.note || "",
+                status: row.status === "done" ? "done" : "pending",
+                createdAt: row.created_at || new Date().toISOString()
+            }));
+            saveLocal(KARMA_REQUESTS_KEY, karmaRequests);
+        }
+    } catch (error) {
+        console.warn("업보 데이터 조회 오류:", error);
+    }
+}
+
+function getKarmaItemById(items, targetId) {
+    if (!Array.isArray(items) || !targetId) return null;
+    return items.find((item) => item.id === targetId) || null;
+}
+
+function formatKarmaItemsForTextarea(items) {
+    if (!Array.isArray(items)) return "";
+    return items.map((item) => (item.id === item.label ? item.label : `${item.id} | ${item.label}`)).join("\n");
+}
+
+function parseKarmaItemsFromTextarea(rawText, fallback) {
+    const lines = String(rawText || "")
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+    if (!lines.length) return fallback.map((item) => ({ ...item }));
+
+    const usedIds = new Set();
+    return lines.map((line, index) => {
+        let id = "";
+        let label = line;
+        if (line.includes("|")) {
+            const parts = line.split("|");
+            id = parts[0].trim();
+            label = parts.slice(1).join("|").trim() || id;
+        } else {
+            const dotMatch = line.match(/^([A-Za-z0-9가-힣_-]+)\.\s*(.+)$/);
+            id = dotMatch ? dotMatch[1].trim() : line;
+            label = line;
+        }
+        if (!id) id = String(index + 1);
+        let uniqueId = id;
+        let suffix = 2;
+        while (usedIds.has(uniqueId)) {
+            uniqueId = `${id}${suffix}`;
+            suffix += 1;
+        }
+        usedIds.add(uniqueId);
+        return { id: uniqueId, label };
+    });
+}
+
+function updateKarmaSummaryUI() {
+    const selectedHair = getKarmaItemById(karmaConfig.hairItems, selectedKarmaHairId);
+    const selectedOutfit = getKarmaItemById(karmaConfig.outfitItems, selectedKarmaOutfitId);
+
+    const hairBadge = document.getElementById("karmaSelectedHairBadge");
+    if (hairBadge) {
+        hairBadge.textContent = selectedHair ? `헤어 ${selectedHair.label}` : "미선택";
+        hairBadge.classList.toggle("is-active", Boolean(selectedHair));
+    }
+
+    const outfitBadge = document.getElementById("karmaSelectedOutfitBadge");
+    if (outfitBadge) {
+        outfitBadge.textContent = selectedOutfit ? selectedOutfit.label : "미선택";
+        outfitBadge.classList.toggle("is-active", Boolean(selectedOutfit));
+    }
+
+    const summaryPill = document.getElementById("karmaSetSummaryPill");
+    if (summaryPill) {
+        if (selectedHair && selectedOutfit) {
+            summaryPill.textContent = `헤어 ${selectedHair.label} + 의상 ${selectedOutfit.label}`;
+            summaryPill.classList.add("is-ready");
+        } else if (selectedHair) {
+            summaryPill.textContent = `헤어 ${selectedHair.label} 선택됨 · 의상 1개도 선택해 주세요`;
+            summaryPill.classList.remove("is-ready");
+        } else if (selectedOutfit) {
+            summaryPill.textContent = `의상 ${selectedOutfit.label} 선택됨 · 헤어 1개도 선택해 주세요`;
+            summaryPill.classList.remove("is-ready");
+        } else {
+            summaryPill.textContent = "헤어 1개 + 의상 1개를 선택해 주세요";
+            summaryPill.classList.remove("is-ready");
+        }
+    }
+}
+
+function renderKarmaSelectors() {
+    const hairImg = document.getElementById("karmaHairSheetImg");
+    if (hairImg) {
+        hairImg.src = karmaConfig.hairImage || defaultKarmaConfig.hairImage;
+    }
+    const outfitImg = document.getElementById("karmaOutfitSheetImg");
+    if (outfitImg) {
+        outfitImg.src = karmaConfig.outfitImage || defaultKarmaConfig.outfitImage;
+    }
+
+    if (selectedKarmaHairId && !getKarmaItemById(karmaConfig.hairItems, selectedKarmaHairId)) {
+        selectedKarmaHairId = "";
+    }
+    if (selectedKarmaOutfitId && !getKarmaItemById(karmaConfig.outfitItems, selectedKarmaOutfitId)) {
+        selectedKarmaOutfitId = "";
+    }
+
+    const hairGrid = document.getElementById("karmaHairSelectorGrid");
+    if (hairGrid) {
+        hairGrid.innerHTML = "";
+        karmaConfig.hairItems.forEach((item) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "karma-option-btn";
+            btn.classList.toggle("is-selected", selectedKarmaHairId === item.id);
+            btn.setAttribute("aria-pressed", selectedKarmaHairId === item.id ? "true" : "false");
+
+            const tag = document.createElement("span");
+            tag.className = "karma-option-kind";
+            tag.textContent = "HAIR";
+
+            const label = document.createElement("span");
+            label.className = "karma-option-label";
+            label.textContent = /^\d+$/.test(item.label) ? `${item.label}번 헤어` : item.label;
+
+            btn.append(tag, label);
+            btn.addEventListener("click", () => {
+                selectedKarmaHairId = selectedKarmaHairId === item.id ? "" : item.id;
+                renderKarmaSelectors();
+            });
+            hairGrid.appendChild(btn);
+        });
+    }
+
+    const outfitGrid = document.getElementById("karmaOutfitSelectorGrid");
+    if (outfitGrid) {
+        outfitGrid.innerHTML = "";
+        karmaConfig.outfitItems.forEach((item) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "karma-option-btn";
+            btn.classList.toggle("is-selected", selectedKarmaOutfitId === item.id);
+            btn.setAttribute("aria-pressed", selectedKarmaOutfitId === item.id ? "true" : "false");
+
+            const tag = document.createElement("span");
+            tag.className = "karma-option-kind";
+            tag.textContent = "OUTFIT";
+
+            const label = document.createElement("span");
+            label.className = "karma-option-label";
+            label.textContent = item.label;
+
+            btn.append(tag, label);
+            btn.addEventListener("click", () => {
+                selectedKarmaOutfitId = selectedKarmaOutfitId === item.id ? "" : item.id;
+                renderKarmaSelectors();
+            });
+            outfitGrid.appendChild(btn);
+        });
+    }
+
+    updateKarmaSummaryUI();
+}
+
+function renderKarmaRequests() {
+    const list = document.getElementById("karmaRequestList");
+    const countBadge = document.getElementById("karmaRequestCountBadge");
+    if (!list) return;
+
+    if (countBadge) {
+        countBadge.textContent = `총 ${karmaRequests.length}건`;
+    }
+
+    list.innerHTML = "";
+    if (!karmaRequests.length) {
+        const empty = document.createElement("div");
+        empty.className = "karma-empty-state";
+        empty.textContent = "아직 신청된 업보 세트가 없습니다. 첫 번째 헤어 + 의상 세트를 신청해 보세요 ♡";
+        list.appendChild(empty);
+        return;
+    }
+
+    const sorted = [...karmaRequests].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    const currentUserId = String(currentMember?.id || soopUser?.id || "").trim().toLowerCase();
+
+    sorted.forEach((item) => {
+        const card = document.createElement("article");
+        card.className = "karma-request-item";
+        if (item.status === "done") {
+            card.classList.add("is-done");
+        }
+
+        const head = document.createElement("div");
+        head.className = "karma-request-head";
+
+        const authorWrap = document.createElement("div");
+        authorWrap.className = "karma-request-author";
+        const avatar = createSoopAvatarElement({
+            imageUrl: resolveAuthorAvatar(item.authorId, item.authorNick, item.authorProfileImage),
+            nickname: item.authorNick || "SOOP 회원",
+            size: 30
+        });
+        const authorName = document.createElement("strong");
+        authorName.textContent = item.authorNick || "SOOP 회원";
+
+        const timeEl = document.createElement("span");
+        timeEl.className = "karma-request-time";
+        timeEl.textContent = formatShortDate(item.createdAt);
+
+        authorWrap.append(avatar, authorName, timeEl);
+
+        const rightControls = document.createElement("div");
+        rightControls.className = "karma-request-actions";
+
+        const statusBadge = document.createElement("span");
+        statusBadge.className = `karma-status-pill ${item.status === "done" ? "is-done" : "is-pending"}`;
+        statusBadge.textContent = item.status === "done" ? "적용 완료" : "신청 접수";
+        rightControls.appendChild(statusBadge);
+
+        if (isAdmin) {
+            const toggleBtn = document.createElement("button");
+            toggleBtn.type = "button";
+            toggleBtn.className = "ghost-button small-btn";
+            toggleBtn.textContent = item.status === "done" ? "대기로" : "완료 처리";
+            toggleBtn.addEventListener("click", () => toggleKarmaRequestStatus(item.id));
+            rightControls.appendChild(toggleBtn);
+        }
+
+        const isAuthor = Boolean(currentUserId && String(item.authorId || "").trim().toLowerCase() === currentUserId);
+        if (isAdmin || isAuthor) {
+            const delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.className = "delete-button small-btn";
+            delBtn.textContent = "삭제";
+            delBtn.addEventListener("click", () => deleteKarmaRequest(item.id));
+            rightControls.appendChild(delBtn);
+        }
+
+        head.append(authorWrap, rightControls);
+
+        const body = document.createElement("div");
+        body.className = "karma-request-body";
+
+        const hairChip = document.createElement("span");
+        hairChip.className = "karma-choice-chip is-hair";
+        hairChip.textContent = `헤어 ${item.hairLabel || item.hairId}`;
+
+        const plusSpan = document.createElement("span");
+        plusSpan.className = "karma-choice-plus";
+        plusSpan.textContent = "+";
+
+        const outfitChip = document.createElement("span");
+        outfitChip.className = "karma-choice-chip is-outfit";
+        outfitChip.textContent = `의상 ${item.outfitLabel || item.outfitId}`;
+
+        body.append(hairChip, plusSpan, outfitChip);
+        card.append(head, body);
+
+        if (item.note) {
+            const noteEl = document.createElement("p");
+            noteEl.className = "karma-request-note";
+            noteEl.textContent = item.note;
+            card.appendChild(noteEl);
+        }
+
+        list.appendChild(card);
+    });
+}
+
+function renderKarmaPage() {
+    renderKarmaSelectors();
+    renderKarmaRequests();
+    prefillSoopNickname();
+}
+
+async function toggleKarmaRequestStatus(requestId) {
+    if (!isAdmin) return;
+    const target = karmaRequests.find((item) => item.id === requestId);
+    if (!target) return;
+    const nextStatus = target.status === "done" ? "pending" : "done";
+    target.status = nextStatus;
+    saveLocal(KARMA_REQUESTS_KEY, karmaRequests);
+    renderKarmaRequests();
+
+    if (isSupabaseConnected && supabaseClient) {
+        const { error } = await supabaseClient
+            .from("karma_requests")
+            .update({ status: nextStatus })
+            .eq("id", requestId);
+        if (error) {
+            console.error("업보 상태 변경 오류:", error);
+            showToast("상태 변경 동기화 실패 (Supabase)");
+            return;
+        }
+    }
+    showToast(nextStatus === "done" ? "업보 신청을 완료 처리했습니다!" : "대기 상태로 변경했습니다.");
+}
+
+async function deleteKarmaRequest(requestId) {
+    const target = karmaRequests.find((item) => item.id === requestId);
+    if (!target) return;
+    const currentUserId = String(currentMember?.id || soopUser?.id || "").trim().toLowerCase();
+    const isAuthor = Boolean(currentUserId && String(target.authorId || "").trim().toLowerCase() === currentUserId);
+    if (!isAdmin && !isAuthor) {
+        showToast("본인이 작성한 업보 신청만 삭제할 수 있습니다.");
+        return;
+    }
+
+    karmaRequests = karmaRequests.filter((item) => item.id !== requestId);
+    saveLocal(KARMA_REQUESTS_KEY, karmaRequests);
+    renderKarmaRequests();
+
+    if (isSupabaseConnected && supabaseClient) {
+        const { error } = await supabaseClient
+            .from("karma_requests")
+            .delete()
+            .eq("id", requestId);
+        if (error) {
+            console.error("업보 삭제 오류:", error);
+            showToast("삭제 반영 실패 (Supabase)");
+            return;
+        }
+    }
+    showToast("업보 신청이 삭제되었습니다.");
+}
+
+document.getElementById("karmaResetSelectBtn")?.addEventListener("click", () => {
+    selectedKarmaHairId = "";
+    selectedKarmaOutfitId = "";
+    const noteEl = document.getElementById("karmaNoteInput");
+    if (noteEl) noteEl.value = "";
+    const resultEl = document.getElementById("karmaResult");
+    if (resultEl) {
+        resultEl.hidden = true;
+        resultEl.textContent = "";
+    }
+    renderKarmaSelectors();
+});
+
+document.getElementById("karmaGuestLoginBtn")?.addEventListener("click", () => {
+    startSoopOAuthLogin();
+});
+
+document.getElementById("karmaForm")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!isMemberLoggedIn()) {
+        showToast("SOOP 로그인 후 업보 세트를 신청할 수 있어요!");
+        return;
+    }
+
+    const selectedHair = getKarmaItemById(karmaConfig.hairItems, selectedKarmaHairId);
+    const selectedOutfit = getKarmaItemById(karmaConfig.outfitItems, selectedKarmaOutfitId);
+
+    if (!selectedHair || !selectedOutfit) {
+        showToast("헤어 1개와 의상 1개를 모두 선택해 주세요!");
+        return;
+    }
+
+    const authorNick = getLoggedInAuthorNickname() || "SOOP 회원";
+    const authorId = String(currentMember?.id || soopUser?.id || "").trim();
+    const authorProfileImage = String(currentMember?.profileImage || soopUser?.profileImage || "").trim();
+    const noteEl = document.getElementById("karmaNoteInput");
+    const note = noteEl ? noteEl.value.trim() : "";
+
+    const newItem = {
+        id: createUuid(),
+        authorId,
+        authorNick,
+        authorProfileImage,
+        hairId: selectedHair.id,
+        hairLabel: selectedHair.label,
+        outfitId: selectedOutfit.id,
+        outfitLabel: selectedOutfit.label,
+        note,
+        status: "pending",
+        createdAt: new Date().toISOString()
+    };
+
+    const submitBtn = document.getElementById("karmaSubmitBtn");
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+        if (isSupabaseConnected && supabaseClient) {
+            const { error } = await supabaseClient.from("karma_requests").insert({
+                id: newItem.id,
+                author_id: newItem.authorId,
+                author_nick: newItem.authorNick,
+                author_profile_image: newItem.authorProfileImage,
+                hair_id: newItem.hairId,
+                hair_label: newItem.hairLabel,
+                outfit_id: newItem.outfitId,
+                outfit_label: newItem.outfitLabel,
+                note: newItem.note,
+                status: newItem.status,
+                created_at: newItem.createdAt
+            });
+            if (error) {
+                console.error("업보 저장 오류:", error);
+                showToast("업보 저장 중 오류가 발생했습니다. Supabase SQL 실행 여부를 확인해 주세요.");
+                return;
+            }
+        }
+
+        karmaRequests.unshift(newItem);
+        saveLocal(KARMA_REQUESTS_KEY, karmaRequests);
+        selectedKarmaHairId = "";
+        selectedKarmaOutfitId = "";
+        if (noteEl) noteEl.value = "";
+        renderKarmaPage();
+
+        const resultEl = document.getElementById("karmaResult");
+        if (resultEl) {
+            resultEl.hidden = false;
+            resultEl.textContent = `💜 [${authorNick}] 헤어 ${newItem.hairLabel} + 의상 ${newItem.outfitLabel} 세트 신청이 접수되었습니다!`;
+        }
+        showToast("업보 세트가 신청되었습니다! ♡");
+    } finally {
+        if (submitBtn) submitBtn.disabled = false;
+    }
+});
+
+function populateKarmaConfigModal(cfg) {
+    const hairUrl = document.getElementById("karmaHairUrlInput");
+    const hairPreview = document.getElementById("karmaHairConfigPreview");
+    const hairItemsEl = document.getElementById("karmaHairItemsInput");
+    const outfitUrl = document.getElementById("karmaOutfitUrlInput");
+    const outfitPreview = document.getElementById("karmaOutfitConfigPreview");
+    const outfitItemsEl = document.getElementById("karmaOutfitItemsInput");
+    const hairFile = document.getElementById("karmaHairFileInput");
+    const outfitFile = document.getElementById("karmaOutfitFileInput");
+
+    if (hairFile) hairFile.value = "";
+    if (outfitFile) outfitFile.value = "";
+    if (hairUrl) hairUrl.value = cfg.hairImage || "";
+    if (hairPreview) hairPreview.src = cfg.hairImage || defaultKarmaConfig.hairImage;
+    if (hairItemsEl) hairItemsEl.value = formatKarmaItemsForTextarea(cfg.hairItems);
+    if (outfitUrl) outfitUrl.value = cfg.outfitImage || "";
+    if (outfitPreview) outfitPreview.src = cfg.outfitImage || defaultKarmaConfig.outfitImage;
+    if (outfitItemsEl) outfitItemsEl.value = formatKarmaItemsForTextarea(cfg.outfitItems);
+}
+
+function openKarmaConfigModal() {
+    if (!isAdmin) {
+        showToast("운영자·관리자만 업보 이미지와 항목을 수정할 수 있습니다.");
+        return;
+    }
+    populateKarmaConfigModal(karmaConfig);
+    const modal = document.getElementById("karmaConfigModal");
+    if (modal) modal.hidden = false;
+}
+
+function closeKarmaConfigModal() {
+    const modal = document.getElementById("karmaConfigModal");
+    if (modal) modal.hidden = true;
+}
+
+document.getElementById("openKarmaConfigModalBtn")?.addEventListener("click", openKarmaConfigModal);
+document.getElementById("closeKarmaConfigModal")?.addEventListener("click", closeKarmaConfigModal);
+document.getElementById("cancelKarmaConfigBtn")?.addEventListener("click", closeKarmaConfigModal);
+
+document.getElementById("karmaHairFileInput")?.addEventListener("change", async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+        showToast("이미지 파일만 업로드할 수 있습니다.");
+        return;
+    }
+    try {
+        const compressed = await compressImageFile(file, 1400);
+        const hairUrl = document.getElementById("karmaHairUrlInput");
+        const hairPreview = document.getElementById("karmaHairConfigPreview");
+        if (hairUrl) hairUrl.value = compressed;
+        if (hairPreview) hairPreview.src = compressed;
+    } catch {
+        showToast("헤어 이미지를 불러오는 데 실패했습니다.");
+    }
+});
+
+document.getElementById("karmaOutfitFileInput")?.addEventListener("change", async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+        showToast("이미지 파일만 업로드할 수 있습니다.");
+        return;
+    }
+    try {
+        const compressed = await compressImageFile(file, 1400);
+        const outfitUrl = document.getElementById("karmaOutfitUrlInput");
+        const outfitPreview = document.getElementById("karmaOutfitConfigPreview");
+        if (outfitUrl) outfitUrl.value = compressed;
+        if (outfitPreview) outfitPreview.src = compressed;
+    } catch {
+        showToast("의상 이미지를 불러오는 데 실패했습니다.");
+    }
+});
+
+document.getElementById("karmaHairUrlInput")?.addEventListener("input", (event) => {
+    const val = event.target.value.trim();
+    const preview = document.getElementById("karmaHairConfigPreview");
+    if (preview && val) preview.src = val;
+});
+
+document.getElementById("karmaOutfitUrlInput")?.addEventListener("input", (event) => {
+    const val = event.target.value.trim();
+    const preview = document.getElementById("karmaOutfitConfigPreview");
+    if (preview && val) preview.src = val;
+});
+
+document.getElementById("resetKarmaConfigBtn")?.addEventListener("click", () => {
+    populateKarmaConfigModal(defaultKarmaConfig);
+    showToast("karma-config.js 기본값으로 되돌렸습니다. 저장 버튼을 누르면 반영됩니다.");
+});
+
+document.getElementById("karmaConfigForm")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!isAdmin) return;
+
+    const hairImage = document.getElementById("karmaHairUrlInput")?.value.trim() || defaultKarmaConfig.hairImage;
+    const outfitImage = document.getElementById("karmaOutfitUrlInput")?.value.trim() || defaultKarmaConfig.outfitImage;
+    const hairItems = parseKarmaItemsFromTextarea(document.getElementById("karmaHairItemsInput")?.value, defaultKarmaConfig.hairItems);
+    const outfitItems = parseKarmaItemsFromTextarea(document.getElementById("karmaOutfitItemsInput")?.value, defaultKarmaConfig.outfitItems);
+
+    const nextConfig = normalizeKarmaConfig({
+        hairImage,
+        outfitImage,
+        hairItems,
+        outfitItems
+    });
+
+    if (isSupabaseConnected && supabaseClient) {
+        const { error } = await supabaseClient.from("karma_config").upsert({
+            id: 1,
+            hair_image: nextConfig.hairImage,
+            outfit_image: nextConfig.outfitImage,
+            hair_items: nextConfig.hairItems,
+            outfit_items: nextConfig.outfitItems,
+            updated_at: new Date().toISOString()
+        });
+        if (error) {
+            console.error("업보 설정 저장 오류:", error);
+            showToast("업보 설정 저장 실패 (Supabase)");
+            return;
+        }
+    }
+
+    karmaConfig = nextConfig;
+    saveLocal(KARMA_CONFIG_KEY, karmaConfig);
+    renderKarmaPage();
+    closeKarmaConfigModal();
+    showToast("업보 사진과 항목이 저장되었습니다! ♡");
+});
+
+/* ==============================
    13-4. SOOP OAuth 2.0 로그인
 ============================== */
 
@@ -5611,7 +6278,7 @@ function getLoggedInAuthorNickname() {
 
 function prefillSoopNickname() {
     const nick = getLoggedInAuthorNickname();
-    ["applyName", "fanartAuthor"].forEach((id) => {
+    ["applyName", "fanartAuthor", "karmaApplicantName"].forEach((id) => {
         const input = document.getElementById(id);
         if (!input) return;
         input.value = nick;
@@ -6112,6 +6779,7 @@ async function refreshCachedSoopUserIfNeeded() {
 renderAllSchedules();
 renderNotices();
 renderFanarts();
+renderKarmaPage();
 applySoopUserUI();
 showPage(popupParam === "1" || popupParam === "login" ? "login" : getInitialPageFromUrl(), false);
 if (popupParam === "admin") {
